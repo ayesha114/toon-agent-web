@@ -40,6 +40,26 @@ async function viaGemini(prompt) {
   return parseJSON(j.candidates[0].content.parts.map((p) => p.text).join(""));
 }
 
+// In demo mode, swap the sample characters for the user's saved ones (in order)
+function castDemo(s, cast) {
+  if (!cast.length) return s;
+  const map = {};
+  s.characters = s.characters.map((c, i) => {
+    const n = cast[i];
+    if (!n) return c;
+    map[c.name] = n.name;
+    return { name: n.name, look: n.look };
+  });
+  const sw = (str) => Object.entries(map).reduce((acc, [a, b]) => acc.split(a).join(b), String(str || ""));
+  s.scenes = s.scenes.map((sc) => ({
+    ...sc,
+    action: sw(sc.action),
+    video_prompt: sw(sc.video_prompt),
+    lines: sc.lines.map((l) => ({ ...l, speaker: map[l.speaker] || l.speaker })),
+  }));
+  return s;
+}
+
 export async function POST(req) {
   const denied = checkAuth(req);
   if (denied) return denied;
@@ -49,14 +69,18 @@ export async function POST(req) {
     mode: body.mode || "funny",
     language: body.language || "urdu",
     scenes: Math.min(Math.max(parseInt(body.scenes) || 3, 2), 8),
-    aspect: body.aspect === "16:9" ? "16:9" : "9:16",
+    aspect: ["16:9", "1:1"].includes(body.aspect) ? body.aspect : "9:16",
+    narration: !!body.narration,
+    cast: Array.isArray(body.cast)
+      ? body.cast.slice(0, 5).map((c) => ({ name: String(c.name || "").slice(0, 40), look: String(c.look || "").slice(0, 300), personality: String(c.personality || "").slice(0, 150) })).filter((c) => c.name)
+      : [],
   };
   const prompt = buildPrompt(opts);
   const useGemini = process.env.SCRIPT_PROVIDER === "gemini" && process.env.GEMINI_API_KEY;
   try {
     if (useGemini) return Response.json({ source: "gemini", script: await viaGemini(prompt) });
     if (process.env.GROQ_API_KEY) return Response.json({ source: "groq", script: await viaGroq(prompt) });
-    return Response.json({ source: "demo", script: demoScript(opts) });
+    return Response.json({ source: "demo", script: castDemo(demoScript(opts), opts.cast) });
   } catch (e) {
     return Response.json({ error: String(e.message || e) }, { status: 500 });
   }
