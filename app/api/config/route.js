@@ -1,0 +1,8 @@
+export async function GET() {
+  return Response.json({
+    passwordRequired: !!process.env.APP_PASSWORD,
+    script: process.env.SCRIPT_PROVIDER === "gemini" && process.env.GEMINI_API_KEY ? "gemini" : process.env.GROQ_API_KEY ? "groq" : "demo",
+    video: !!process.env.GEMINI_API_KEY,
+    veoModel: process.env.VEO_MODEL || "veo-3.1-generate-preview",
+  });
+}

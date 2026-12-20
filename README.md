@@ -1,0 +1,26 @@
+# Toon Agent Studio
+
+AI agent website: writes funny, informative and emotional short-video scripts in Urdu, English and Punjabi, and turns each scene into a real (live-action) AI video clip with Google Veo 3.1.
+
+## What works without paying
+- Website, layout, library, password lock
+- Script writer: free with a Groq key (or demo scripts with no key)
+
+## What needs the paid API
+- Video clips: `GEMINI_API_KEY` from Google AI Studio with billing on
+
+## Environment variables (set in Vercel)
+| Name | Needed | What |
+|---|---|---|
+| APP_PASSWORD | yes, before sharing | Password your friends type |
+| GROQ_API_KEY | for real scripts | Free at https://console.groq.com/keys |
+| GEMINI_API_KEY | for videos | https://aistudio.google.com/apikey (billing on) |
+| VEO_MODEL | optional | default `veo-3.1-generate-preview` |
+| SCRIPT_PROVIDER | optional | `gemini` to write scripts with Gemini instead of Groq |
+
+## Run on your computer (optional)
+```
+npm install
+npm run dev
+```
+Open http://localhost:3000
