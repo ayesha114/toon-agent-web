@@ -25,6 +25,22 @@ async function viaGroq(prompt) {
   return parseJSON(j.choices[0].message.content);
 }
 
+async function viaOpenRouter(prompt) {
+  const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, "Content-Type": "application/json", "X-Title": "Toon Agent" },
+    body: JSON.stringify({
+      model: process.env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free",
+      messages: [{ role: "user", content: prompt }],
+      temperature: 0.9,
+      response_format: { type: "json_object" },
+    }),
+  });
+  const j = await r.json();
+  if (!r.ok) throw new Error(j?.error?.message || `OpenRouter error ${r.status}`);
+  return parseJSON(j.choices[0].message.content);
+}
+
 async function viaGemini(prompt) {
   const model = process.env.GEMINI_SCRIPT_MODEL || "gemini-2.5-flash";
   const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -82,6 +98,8 @@ export async function POST(req) {
   try {
     if (useGemini) return Response.json({ source: "gemini", script: await viaGemini(prompt) });
     if (process.env.GROQ_API_KEY) return Response.json({ source: "groq", script: await viaGroq(prompt) });
+    if (process.env.OPENROUTER_API_KEY) return Response.json({ source: "openrouter", script: await viaOpenRouter(prompt) });
+    if (process.env.GEMINI_API_KEY) return Response.json({ source: "gemini", script: await viaGemini(prompt) });
     return Response.json({ source: "demo", script: castDemo(demoScript(opts), opts.cast) });
   } catch (e) {
     return Response.json({ error: String(e.message || e) }, { status: 500 });

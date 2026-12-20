@@ -377,7 +377,7 @@ export default function Home() {
                     <textarea value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Leave empty and the agent picks one" />
                     {cfg && cfg.script === "demo" && (
                       <div className="note" style={{ marginTop: 8, marginBottom: 0, color: "var(--warn)" }}>
-                        Script AI is not connected, so your idea can't be used yet. You'll get one of 3 sample stories. Add the free <code>GROQ_API_KEY</code> in Vercel (Settings page shows how) to write a new story from any idea.
+                        Script AI is not connected, so your idea can't be used yet. You'll get one of 3 sample stories. Add a free <code>OPENROUTER_API_KEY</code> (or <code>GROQ_API_KEY</code>) in Vercel to write a new story from any idea.
                       </div>
                     )}
                     <div className="chips">{IDEAS[mode].map((i) => <button key={i} className="chip" onClick={() => setTopic(i)}>{i}</button>)}</div>
@@ -420,7 +420,7 @@ export default function Home() {
 
                     {script && (
                       <div style={{ marginBottom: 16 }}>
-                        {source === "demo" && <div className="note" style={{ color: "var(--warn)" }}>This is a fixed sample story{topic ? <>, not about "{topic}"</> : null}. Script AI is not connected. Add the free <code>GROQ_API_KEY</code> in Vercel and every run writes a new story from your idea and cast.</div>}
+                        {source === "demo" && <div className="note" style={{ color: "var(--warn)" }}>This is a fixed sample story{topic ? <>, not about "{topic}"</> : null}. Script AI is not connected. Add a free <code>OPENROUTER_API_KEY</code> in Vercel and every run writes a new story from your idea and cast.</div>}
                         <p className="stitle">{script.title}</p>
                         <p className="shook">{script.hook}</p>
                       </div>
@@ -622,7 +622,7 @@ export default function Home() {
                 <div className="pb">
                   <ul className="list" style={{ margin: 0, paddingLeft: 18 }}>
                     <li><b>Free demo mode:</b> always on. Storyboards, cartoon preview, free voices, MP4 and GIF export.</li>
-                    <li><b>Script AI:</b> {scriptOk ? `connected (${cfg.script})` : <>using sample scripts. Add <code>GROQ_API_KEY</code> (free at console.groq.com/keys) in Vercel, then redeploy.</>}</li>
+                    <li><b>Script AI:</b> {scriptOk ? `connected (${cfg.script})` : <>using sample scripts. Add <code>OPENROUTER_API_KEY</code> (free at openrouter.ai/keys) or <code>GROQ_API_KEY</code> in Vercel, then redeploy.</>}</li>
                     <li><b>AI video mode:</b> {cfg?.video ? `connected (${cfg.veoModel})` : <>not connected. Later: add <code>GEMINI_API_KEY</code> (Google AI Studio, billing on), then redeploy.</>}</li>
                     <li><b>Password:</b> {cfg?.passwordRequired ? "on" : <>off. Set <code>APP_PASSWORD</code> before sharing.</>}</li>
                   </ul>
