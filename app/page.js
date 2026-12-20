@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { buildPlan, drawFrame, loadFonts, recordVideo, makeGif, scheduleVoices } from "../lib/animatic";
 import { prepareVoices, sceneItems } from "../lib/voices";
 import { demoScript } from "../lib/demo";
+import { characterFromLook } from "../lib/chargen";
 import CharacterStudio, { STARTER_CHARACTERS, describe, Portrait } from "./CharacterStudio";
 
 const MODES = [["funny", "Funny"], ["informative", "Informative"], ["emotional", "Emotional"]];
@@ -57,7 +58,7 @@ export default function Home() {
   const [language, setLanguage] = useState("urdu");
   const [scenes, setScenes] = useState(3);
   const [aspect, setAspect] = useState("9:16");
-  const [castIds, setCastIds] = useState(["c1", "c3"]);
+  const [castIds, setCastIds] = useState([]);
   const [narration, setNarration] = useState(true);
 
   const [busy, setBusy] = useState(false);
@@ -174,7 +175,13 @@ export default function Home() {
       if (r.status === 401) { setPassword(""); throw new Error("Wrong password. Enter it again."); }
       if (!r.ok) throw new Error(j.error || "Script failed");
       const s = j.script;
-      s.profiles = Object.fromEntries(cast.map((c) => [c.name, c]));
+      if (cast.length) s.profiles = Object.fromEntries(cast.map((c) => [c.name, c]));
+      else {
+        // brand-new characters for this story, generated from the script's descriptions
+        const seed = Date.now();
+        s.profiles = Object.fromEntries((s.characters || []).map((c, i) => [c.name, characterFromLook(c.name, c.look, seed + i * 101)]));
+        s.autoCast = true;
+      }
       setScript(s); setSource(j.source); setStudio("demo"); setView("storyboard");
       saveToLibrary(s, {});
     } catch (e) { setErr(String(e.message || e)); }
@@ -353,7 +360,7 @@ export default function Home() {
                     <div className="seg">{MODES.map(([k, l]) => <button key={k} className={mode === k ? "on" : ""} onClick={() => setMode(k)}>{l}</button>)}</div>
                     <label className="f">Language</label>
                     <div className="seg">{LANGS.map(([k, l]) => <button key={k} className={language === k ? "on" : ""} onClick={() => setLanguage(k)}>{l}</button>)}</div>
-                    <label className="f">Cast <span style={{ color: "var(--faint)" }}>({castIds.length} selected)</span></label>
+                    <label className="f">Cast <span style={{ color: "var(--faint)" }}>{castIds.length ? `(${castIds.length} selected)` : "(none: agent creates new characters)"}</span></label>
                     <div className="castpick">
                       {chars.map((c) => {
                         const on = castIds.includes(c.id);
@@ -414,6 +421,22 @@ export default function Home() {
                       </div>
                     )}
 
+                    {script && studio === "demo" && view === "storyboard" && script.autoCast && (
+                      <div className="newcast">
+                        <div>
+                          <b>New characters for this story</b>
+                          <span>Generated from the script. Save them to reuse in a series.</span>
+                        </div>
+                        <div className="row">
+                          {Object.values(profiles).map((c) => <div key={c.name} className="nc"><Portrait c={c} size={56} /><span>{c.name}</span></div>)}
+                          <button className="btn" onClick={() => {
+                            const add = Object.values(profiles).filter((c) => !chars.some((x) => x.name === c.name)).map((c, i) => ({ ...c, id: `c${Date.now()}${i}` }));
+                            setChars((old) => [...old, ...add]);
+                            setScript((sc) => ({ ...sc, autoCast: false }));
+                          }}>Save to library</button>
+                        </div>
+                      </div>
+                    )}
                     {script && studio === "demo" && view === "storyboard" && (
                       <div className="board">
                         {script.scenes.map((sc, i) => (

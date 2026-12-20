@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { drawActor } from "../lib/cartoon";
+import { drawActor, profileToActor } from "../lib/cartoon";
+import { generateVariations } from "../lib/chargen";
 
 export const OUTFITS = ["#5f9e6e", "#9cc79a", "#4f7cb3", "#2f4468", "#c0504d", "#7a2f3a", "#8d9196", "#ecebe6", "#2b2b2e", "#8a5a3c", "#e08fa8", "#e6c25a", "#7d5ba6", "#3f9a96"];
 export const SKINS = ["#f0c39c", "#e8b48a", "#d9a074", "#c98d62", "#a8724a"];
@@ -16,20 +17,31 @@ export const STARTER_CHARACTERS = [
 
 const COLOR_NAMES = { "#5f9e6e": "green", "#9cc79a": "light-green", "#4f7cb3": "blue", "#2f4468": "navy", "#c0504d": "red", "#7a2f3a": "maroon", "#8d9196": "grey", "#ecebe6": "white", "#2b2b2e": "black", "#8a5a3c": "brown", "#e08fa8": "pink", "#e6c25a": "yellow", "#7d5ba6": "purple", "#3f9a96": "teal" };
 
+const SPECIES_LABEL = { cat: "cat", dog: "dog", panda: "panda", rabbit: "rabbit", bear: "bear", fox: "fox" };
 export function describe(c) {
+  const style = c.style || "2D cartoon";
+  if (c.species && c.species !== "human") {
+    const parts = [`${style} talking ${SPECIES_LABEL[c.species]}`, c.age === "child" ? "small and cute" : c.age === "elder" ? "old and wise" : "adult"];
+    if (c.clothes !== false) parts.push(`wearing ${COLOR_NAMES[c.outfit] || "colorful"} kameez`);
+    if (c.glasses) parts.push("glasses");
+    return parts.join(", ");
+  }
+  return `${style}, ` + describeHuman(c);
+}
+function describeHuman(c) {
   const age = c.age === "child" ? "7-year-old" : c.age === "elder" ? "about 62" : c.gender === "female" ? "about 40" : "about 28";
   const who = c.age === "child" ? (c.gender === "female" ? "Pakistani girl" : "Pakistani boy") : c.gender === "female" ? "Pakistani woman" : "Pakistani man";
   const parts = [`${who}, ${age}`, `${COLOR_NAMES[c.outfit] || "plain"} shalwar kameez`];
   if (c.hijab) parts.push(`${c.scarf === "#2b2b2e" ? "black" : c.scarf === "#f3f1ea" ? "white" : "colored"} dupatta on head`);
   if (c.beard) parts.push(c.age === "elder" ? "white beard" : "short beard");
   if (c.glasses) parts.push("glasses");
-  if (c.age === "elder" && !c.beard) parts.push("grey hair");
+  if (c.mustache) parts.push("mustache");
+  if (c.hairStyle && !c.hijab) parts.push(`${c.hairStyle === "bald" ? "bald" : c.hairStyle + " hair"}`);
+  else if (c.age === "elder" && !c.beard) parts.push("grey hair");
   return parts.join(", ");
 }
 
-export function toActor(c) {
-  return { name: c.name, female: c.gender === "female", child: c.age === "child", old: c.age === "elder", beard: c.beard, glasses: c.glasses, hijab: c.hijab && c.gender === "female", skin: c.skin, cloth: c.outfit, scarf: c.scarf || "#f3f1ea", hair: c.age === "elder" ? "#cfcfcf" : "#1f1a17" };
-}
+export const toActor = profileToActor;
 
 export function Portrait({ c, size = 140, talking = false }) {
   const ref = useRef(null);
@@ -62,14 +74,38 @@ function Swatches({ list, value, onChange }) {
   );
 }
 
+const EXAMPLES = ["Funny little boy with spiky hair", "Cute panda in a red kameez", "Lazy talking cat", "Cartoon grandmother with glasses", "Strict teacher with mustache", "Brave girl in pink"];
+const HAIR_COLORS = ["#1f1a17", "#3b2a20", "#6b4a33", "#a0522d", "#cfcfcf"];
+const FURS = ["#f7f5ef", "#e8a25c", "#c98d62", "#8a5a3c", "#8d9196", "#2b2b2e", "#e0884a"];
+
+function Opt({ label, value, options, onChange }) {
+  return (<><label className="f">{label}</label><div className="seg">{options.map(([k, l]) => <button key={k} className={value === k ? "on" : ""} onClick={() => onChange(k)}>{l}</button>)}</div></>);
+}
+function Toggle({ on, label, onClick }) {
+  return <button className="chip" style={on ? { color: "var(--ink)", borderColor: "var(--faint)" } : {}} onClick={onClick}>{on ? "✓ " : ""}{label}</button>;
+}
+
+async function shrink(file) {
+  const img = await createImageBitmap(file);
+  const c = document.createElement("canvas"); const sz = 256;
+  const sc = sz / Math.max(img.width, img.height);
+  c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.82);
+}
+
 export default function CharacterStudio({ chars, setChars }) {
   const [editId, setEditId] = useState(null);
-  const blank = { id: "", name: "", gender: "male", age: "adult", outfit: "#4f7cb3", skin: "#e8b48a", hijab: false, scarf: "#f3f1ea", beard: false, glasses: false, personality: "", voice: "auto" };
+  const blank = { id: "", name: "", species: "human", gender: "male", age: "adult", outfit: "#4f7cb3", skin: "#e8b48a", clothes: true, hijab: false, scarf: "#f3f1ea", beard: false, mustache: false, glasses: false, hairStyle: "side", hairColor: "#1f1a17", face: "round", eyes: "round", smile: "small", personality: "", voice: "auto", style: "2D cartoon", refImage: null, description: "" };
   const [draft, setDraft] = useState(blank);
+  const [desc, setDesc] = useState("");
+  const [vars, setVars] = useState([]);
   const set = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
+  const human = (draft.species || "human") === "human";
 
   function edit(c) { setEditId(c.id); setDraft({ ...blank, ...c }); }
-  function startNew() { setEditId("new"); setDraft({ ...blank, id: "" }); }
+  function startNew(from) { setEditId("new"); setDraft({ ...blank, ...(from || {}), id: "" }); }
+  function generate() { if (desc.trim()) setVars(generateVariations(desc, 4, Date.now())); }
   function save() {
     if (!draft.name.trim()) return;
     const c = { ...draft, name: draft.name.trim(), id: draft.id || `c${Date.now()}` };
@@ -81,52 +117,96 @@ export default function CharacterStudio({ chars, setChars }) {
   return (
     <>
       <div className="head">
-        <div><h1>Characters</h1><p>Recurring cast for your channel. The agent writes stories with them and keeps their look and voice the same in every video.</p></div>
-        <button className="btn primary" onClick={startNew}>New character</button>
+        <div><h1>Characters</h1><p>Generate unique characters from a description, pick the one you like, and reuse it across a whole series.</p></div>
+        <button className="btn" onClick={() => startNew()}>Build manually</button>
       </div>
-      <div className="work" style={{ gridTemplateColumns: editId ? "1fr 380px" : "1fr" }}>
-        <div className="lib">
-          {chars.map((c) => (
-            <div className="panel" key={c.id} onClick={() => edit(c)} style={{ display: "flex", gap: 14, alignItems: "center", borderColor: editId === c.id ? "var(--faint)" : undefined }}>
-              <Portrait c={c} size={84} />
-              <div style={{ minWidth: 0 }}>
-                <p style={{ margin: 0, fontWeight: 600 }}>{c.name}</p>
-                <p style={{ margin: "4px 0 0", color: "var(--muted)", fontSize: 12, lineHeight: 1.5 }}>{describe(c)}</p>
-                {c.personality && <p style={{ margin: "4px 0 0", color: "var(--faint)", fontSize: 12 }}>{c.personality}</p>}
-              </div>
+
+      <section className="panel" style={{ marginBottom: 20 }}>
+        <div className="ph"><h2>Character generator</h2><span style={{ fontSize: 12, color: "var(--faint)" }}>Free demo renderer · AI image generation later</span></div>
+        <div className="pb">
+          <div className="row" style={{ alignItems: "stretch" }}>
+            <input style={{ flex: 1, minWidth: 220 }} value={desc} onChange={(e) => setDesc(e.target.value)} onKeyDown={(e) => e.key === "Enter" && generate()} placeholder="Describe a character, e.g. cute panda in a red kameez" />
+            <button className="btn primary" onClick={generate} disabled={!desc.trim()}>Generate 4 options</button>
+            {vars.length > 0 && <button className="btn" onClick={generate}>Regenerate</button>}
+          </div>
+          <div className="chips">{EXAMPLES.map((x) => <button key={x} className="chip" onClick={() => { setDesc(x); setVars(generateVariations(x, 4, Date.now())); }}>{x}</button>)}</div>
+          {vars.length > 0 && (
+            <div className="vars">
+              {vars.map((v, i) => (
+                <div key={i} className="var">
+                  <Portrait c={v} size={150} />
+                  <div className="row" style={{ justifyContent: "space-between", marginTop: 8 }}>
+                    <span style={{ fontWeight: 600 }}>{v.name}</span>
+                    <button className="btn" onClick={() => startNew(v)}>Use this</button>
+                  </div>
+                </div>
+              ))}
             </div>
-          ))}
-          {chars.length === 0 && <div className="panel empty"><b>No characters</b>Create your first one.</div>}
+          )}
+        </div>
+      </section>
+
+      <div className="work" style={{ gridTemplateColumns: editId ? "1fr 400px" : "1fr" }}>
+        <div>
+          <h3 className="sec">Character library ({chars.length})</h3>
+          <div className="lib">
+            {chars.map((c) => (
+              <div className="panel" key={c.id} onClick={() => edit(c)} style={{ display: "flex", gap: 14, alignItems: "center", borderColor: editId === c.id ? "var(--faint)" : undefined }}>
+                {c.refImage ? <img src={c.refImage} alt="" style={{ width: 84, height: 84, objectFit: "cover", borderRadius: 8 }} /> : <Portrait c={c} size={84} />}
+                <div style={{ minWidth: 0 }}>
+                  <p style={{ margin: 0, fontWeight: 600 }}>{c.name}</p>
+                  <p style={{ margin: "4px 0 0", color: "var(--muted)", fontSize: 12, lineHeight: 1.5 }}>{describe(c)}</p>
+                  {c.personality && <p style={{ margin: "4px 0 0", color: "var(--faint)", fontSize: 12 }}>{c.personality}</p>}
+                </div>
+              </div>
+            ))}
+            {chars.length === 0 && <div className="panel empty"><b>No characters</b>Generate your first one above.</div>}
+          </div>
         </div>
         {editId && (
           <section className="panel">
             <div className="ph"><h2>{editId === "new" ? "New character" : `Edit ${draft.name}`}</h2><button className="btn" onClick={() => setEditId(null)}>Close</button></div>
             <div className="pb">
-              <div style={{ display: "flex", justifyContent: "center", marginBottom: 8 }}><Portrait c={draft} size={180} talking /></div>
+              <div style={{ display: "flex", justifyContent: "center", gap: 10, marginBottom: 8 }}>
+                <Portrait c={draft} size={170} talking />
+              </div>
               <label className="f">Name</label>
               <input value={draft.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Nana Jaan" />
-              <label className="f">Gender</label>
-              <div className="seg">{[["male", "Male"], ["female", "Female"]].map(([k, l]) => <button key={k} className={draft.gender === k ? "on" : ""} onClick={() => set("gender", k)}>{l}</button>)}</div>
-              <label className="f">Age</label>
-              <div className="seg">{[["child", "Child"], ["adult", "Adult"], ["elder", "Elder"]].map(([k, l]) => <button key={k} className={draft.age === k ? "on" : ""} onClick={() => set("age", k)}>{l}</button>)}</div>
-              <label className="f">Outfit colour</label>
-              <Swatches list={OUTFITS} value={draft.outfit} onChange={(v) => set("outfit", v)} />
-              <label className="f">Skin tone</label>
-              <Swatches list={SKINS} value={draft.skin} onChange={(v) => set("skin", v)} />
+              <Opt label="Type" value={draft.species || "human"} onChange={(v) => setDraft((d) => ({ ...d, species: v, skin: v === "human" ? "#e8b48a" : v === "panda" ? "#f7f5ef" : v === "fox" ? "#e0884a" : v === "cat" ? "#e8a25c" : "#c98d62", clothes: v === "human" ? true : d.clothes }))}
+                options={[["human", "Person"], ["cat", "Cat"], ["dog", "Dog"], ["panda", "Panda"], ["bear", "Bear"], ["rabbit", "Rabbit"], ["fox", "Fox"]]} />
+              <Opt label="Gender" value={draft.gender} onChange={(v) => set("gender", v)} options={[["male", "Male"], ["female", "Female"]]} />
+              <Opt label="Age" value={draft.age} onChange={(v) => set("age", v)} options={[["child", "Child"], ["adult", "Adult"], ["elder", "Elder"]]} />
+              <Opt label="Face" value={draft.face || "round"} onChange={(v) => set("face", v)} options={[["round", "Round"], ["oval", "Oval"], ["square", "Square"]]} />
+              <Opt label="Eyes" value={draft.eyes || "round"} onChange={(v) => set("eyes", v)} options={[["round", "Normal"], ["big", "Big"], ["happy", "Happy"], ["sleepy", "Sleepy"]]} />
+              <Opt label="Smile" value={draft.smile || "small"} onChange={(v) => set("smile", v)} options={[["small", "Small"], ["big", "Big"]]} />
+              {human && !draft.hijab && <Opt label="Hair" value={draft.hairStyle || "side"} onChange={(v) => set("hairStyle", v)} options={[["short", "Short"], ["side", "Side"], ["spiky", "Spiky"], ["curly", "Curly"], ["long", "Long"], ["bun", "Bun"], ["bald", "Bald"]]} />}
+              {human && !draft.hijab && (<><label className="f">Hair colour</label><Swatches list={HAIR_COLORS} value={draft.hairColor} onChange={(v) => set("hairColor", v)} /></>)}
+              <label className="f">{human ? "Skin tone" : "Fur colour"}</label>
+              <Swatches list={human ? SKINS : FURS} value={draft.skin} onChange={(v) => set("skin", v)} />
+              {!human && <div className="row" style={{ marginTop: 10 }}><Toggle on={draft.clothes !== false} label="Wears clothes" onClick={() => set("clothes", draft.clothes === false)} /></div>}
+              {draft.clothes !== false && (<><label className="f">Outfit colour</label><Swatches list={OUTFITS} value={draft.outfit} onChange={(v) => set("outfit", v)} /></>)}
               <label className="f">Details</label>
               <div className="row">
-                {draft.gender === "female" && <button className={`chip ${draft.hijab ? "on" : ""}`} style={draft.hijab ? { color: "var(--ink)", borderColor: "var(--faint)" } : {}} onClick={() => set("hijab", !draft.hijab)}>Dupatta / hijab</button>}
-                {draft.gender === "male" && draft.age !== "child" && <button className="chip" style={draft.beard ? { color: "var(--ink)", borderColor: "var(--faint)" } : {}} onClick={() => set("beard", !draft.beard)}>Beard</button>}
-                <button className="chip" style={draft.glasses ? { color: "var(--ink)", borderColor: "var(--faint)" } : {}} onClick={() => set("glasses", !draft.glasses)}>Glasses</button>
+                {human && draft.gender === "female" && <Toggle on={draft.hijab} label="Dupatta / hijab" onClick={() => set("hijab", !draft.hijab)} />}
+                {human && draft.gender === "male" && draft.age !== "child" && <Toggle on={draft.beard} label="Beard" onClick={() => set("beard", !draft.beard)} />}
+                {human && draft.gender === "male" && draft.age !== "child" && <Toggle on={draft.mustache} label="Mustache" onClick={() => set("mustache", !draft.mustache)} />}
+                <Toggle on={draft.glasses} label="Glasses" onClick={() => set("glasses", !draft.glasses)} />
               </div>
-              {draft.hijab && draft.gender === "female" && (<><label className="f">Dupatta colour</label><Swatches list={SCARVES} value={draft.scarf} onChange={(v) => set("scarf", v)} /></>)}
+              {draft.hijab && human && draft.gender === "female" && (<><label className="f">Dupatta colour</label><Swatches list={SCARVES} value={draft.scarf} onChange={(v) => set("scarf", v)} /></>)}
+              <Opt label="Style for AI video" value={draft.style || "2D cartoon"} onChange={(v) => set("style", v)} options={[["2D cartoon", "2D cartoon"], ["3D Pixar-style", "3D Pixar-style"], ["Anime", "Anime"]]} />
               <label className="f">Personality</label>
               <input value={draft.personality} onChange={(e) => set("personality", e.target.value)} placeholder="e.g. dramatic, always worried about guests" />
-              <label className="f">Voice (Urdu)</label>
-              <div className="seg">{VOICES.map(([k, l]) => <button key={k} className={draft.voice === k ? "on" : ""} onClick={() => set("voice", k)}>{l}</button>)}</div>
+              <Opt label="Voice (Urdu)" value={draft.voice} onChange={(v) => set("voice", v)} options={VOICES} />
+              <label className="f">Reference image <span style={{ color: "var(--faint)" }}>(optional)</span></label>
+              <div className="row">
+                {draft.refImage && <img src={draft.refImage} alt="" style={{ width: 64, height: 64, objectFit: "cover", borderRadius: 6 }} />}
+                <label className="btn" style={{ cursor: "pointer" }}>Upload<input type="file" accept="image/*" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) set("refImage", await shrink(f)); }} /></label>
+                {draft.refImage && <button className="btn" onClick={() => set("refImage", null)}>Remove</button>}
+              </div>
+              <p style={{ fontSize: 12, color: "var(--faint)", margin: "8px 0 0", lineHeight: 1.5 }}>Saved with the character and sent to the AI video provider later to keep the face the same in every scene. Auto-generating it needs an image API (not connected).</p>
               <p style={{ fontSize: 12, color: "var(--faint)", marginTop: 12, lineHeight: 1.5 }}>Look sent to the AI: {describe(draft)}</p>
               <div className="row" style={{ marginTop: 16 }}>
-                <button className="btn primary" onClick={save} disabled={!draft.name.trim()}>Save</button>
+                <button className="btn primary" onClick={save} disabled={!draft.name.trim()}>Save to library</button>
                 {editId !== "new" && <button className="btn" onClick={() => remove(draft.id)}>Delete</button>}
               </div>
             </div>
