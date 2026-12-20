@@ -4,6 +4,7 @@ import { buildPlan, drawFrame, loadFonts, recordVideo, makeGif, scheduleVoices }
 import { prepareVoices, sceneItems } from "../lib/voices";
 import { demoScript } from "../lib/demo";
 import { characterFromLook } from "../lib/chargen";
+import Publish from "./Publish";
 import CharacterStudio, { STARTER_CHARACTERS, describe, Portrait } from "./CharacterStudio";
 
 const MODES = [["funny", "Funny"], ["informative", "Informative"], ["emotional", "Emotional"]];
@@ -77,6 +78,7 @@ export default function Home() {
   const [voiceState, setVoiceState] = useState("");
   const [voiceP, setVoiceP] = useState(0);
   const [thumbs, setThumbs] = useState({});
+  const [lastExport, setLastExport] = useState(null);
   const audioRef = useRef(null);
   const timers = useRef({});
   const canvasRef = useRef(null);
@@ -253,7 +255,9 @@ export default function Home() {
       await loadFonts();
       const c = canvasRef.current; c.width = p0.W; c.height = p0.H;
       const { blob, ext } = await recordVideo(c, p0, (p) => setExporting({ kind: "video", p }));
-      download(blob, `${slug()}-${aspect.replace(":", "x")}.${ext}`);
+      const name = `${slug()}-${aspect.replace(":", "x")}.${ext}`;
+      download(blob, name);
+      setLastExport({ blob, name });
     } catch (e) { setErr(String(e.message || e)); }
     setExporting(null);
   }
@@ -325,7 +329,7 @@ export default function Home() {
     );
   }
 
-  const NAV = [["create", "Create"], ["characters", "Characters"], ["library", "Library"], ["settings", "Settings"]];
+  const NAV = [["create", "Create"], ["characters", "Characters"], ["publish", "Publish"], ["library", "Library"], ["settings", "Settings"]];
   const scriptOk = cfg?.script && cfg.script !== "demo";
   const busyMedia = !!exporting || voiceState === "loading";
 
@@ -492,6 +496,9 @@ export default function Home() {
                             <button className="btn primary" disabled={busyMedia} onClick={exportVideo}>Export MP4</button>
                             <button className="btn" disabled={busyMedia} onClick={exportGif}>Export GIF</button>
                           </div>
+                          {lastExport && !exporting && (
+                            <div className="row" style={{ marginTop: 12 }}><span style={{ fontSize: 13, color: "var(--muted)" }}>Exported {lastExport.name}</span><button className="btn" onClick={() => setPage("publish")}>Publish →</button></div>
+                          )}
                           {exporting && (
                             <div style={{ marginTop: 14, color: "var(--muted)", fontSize: 13 }}>
                               {exporting.kind === "video" ? "Recording in real time, keep this tab open…" : "Building GIF…"} {Math.round(exporting.p * 100)}%
@@ -562,6 +569,7 @@ export default function Home() {
           )}
 
           {page === "characters" && <CharacterStudio chars={chars} setChars={setChars} />}
+          {page === "publish" && <Publish cfg={cfg} script={script} lastExport={lastExport} />}
 
           {page === "library" && (
             <>
@@ -628,6 +636,7 @@ export default function Home() {
                     <li><b>Free demo mode:</b> always on. Storyboards, cartoon preview, free voices, MP4 and GIF export.</li>
                     <li><b>Script AI:</b> {scriptOk ? `connected (${cfg.script})` : <>using sample scripts. Add <code>OPENROUTER_API_KEY</code> (free at openrouter.ai/keys) or <code>GROQ_API_KEY</code> in Vercel, then redeploy.</>}</li>
                     <li><b>AI video mode:</b> {cfg?.video ? `connected (${cfg.veoModel})` : <>not connected. Later: add <code>GEMINI_API_KEY</code> (Google AI Studio, billing on), then redeploy.</>}</li>
+                    <li><b>YouTube auto-post:</b> {cfg?.youtubeClientId ? "ready" : <>add <code>GOOGLE_CLIENT_ID</code> (Google Cloud OAuth client, free) in Vercel, then redeploy.</>}</li>
                     <li><b>Password:</b> {cfg?.passwordRequired ? "on" : <>off. Set <code>APP_PASSWORD</code> before sharing.</>}</li>
                   </ul>
                   </div>
