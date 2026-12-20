@@ -339,8 +339,7 @@ export default function Home() {
         <div className="foot">
           <div style={{ color: "var(--muted)", fontWeight: 500, marginBottom: 4 }}>Modes</div>
           <div><span className="dot ok" />Free demo: on</div>
-          <div><span className={`dot ${cfg?.video ? "ok" : "warn"}`} />AI video: {cfg?.video ? "connected" : "not connected"}</div>
-          <div><span className={`dot ${scriptOk ? "ok" : "warn"}`} />Script AI: {scriptOk ? cfg.script : "sample scripts"}</div>
+          <div><span className={`dot ${cfg?.video ? "ok" : "warn"}`} />AI video: {cfg?.video ? "on" : "premium"}</div>
         </div>
       </aside>
 
@@ -377,7 +376,7 @@ export default function Home() {
                     <textarea value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Leave empty and the agent picks one" />
                     {cfg && cfg.script === "demo" && (
                       <div className="note" style={{ marginTop: 8, marginBottom: 0, color: "var(--warn)" }}>
-                        Script AI is not connected, so your idea can't be used yet. You'll get one of 3 sample stories. Add a free <code>OPENROUTER_API_KEY</code> (or <code>GROQ_API_KEY</code>) in Vercel to write a new story from any idea.
+                        Example mode: the agent shows ready-made example stories.
                       </div>
                     )}
                     <div className="chips">{IDEAS[mode].map((i) => <button key={i} className="chip" onClick={() => setTopic(i)}>{i}</button>)}</div>
@@ -399,7 +398,7 @@ export default function Home() {
                   <div className="ph">
                     <div className="modes">
                       <button className={studio === "demo" ? "on" : ""} onClick={() => setStudio("demo")}>Free demo mode</button>
-                      <button className={studio === "ai" ? "on" : ""} onClick={() => { stopPlay(); setStudio("ai"); }}>AI video mode {!cfg?.video && <span className="lockb">not connected</span>}</button>
+                      <button className={studio === "ai" ? "on" : ""} onClick={() => { stopPlay(); setStudio("ai"); }}>AI video mode {!cfg?.video && <span className="lockb">premium</span>}</button>
                     </div>
                     {script && <button className="btn" onClick={downloadScript}>Download script</button>}
                   </div>
@@ -420,7 +419,7 @@ export default function Home() {
 
                     {script && (
                       <div style={{ marginBottom: 16 }}>
-                        {source === "demo" && <div className="note" style={{ color: "var(--warn)" }}>This is a fixed sample story{topic ? <>, not about "{topic}"</> : null}. Script AI is not connected. Add a free <code>OPENROUTER_API_KEY</code> in Vercel and every run writes a new story from your idea and cast.</div>}
+                        {source === "demo" && <div className="note">Example story</div>}
                         <p className="stitle">{script.title}</p>
                         <p className="shook">{script.hook}</p>
                       </div>
@@ -516,7 +515,7 @@ export default function Home() {
                       <>
                         {!cfg?.video && (
                           <div className="note">
-                            <b style={{ color: "var(--ink)" }}>AI video mode is not connected.</b> This mode turns each scene into a real AI-generated 8-second clip with motion, lip-sync and voice. It needs a video provider (Google Veo) connected in Vercel with <code>GEMINI_API_KEY</code>. Nothing here is generated until then. The prompts below are ready for it.
+                            <b style={{ color: "var(--ink)" }}>AI video is a premium feature.</b> It turns each scene into a real AI-generated 8-second clip with motion, lip-sync and voice. The scene prompts below are already prepared for it.
                           </div>
                         )}
                         {!script && <div className="empty" style={{ padding: 40 }}>Run the agent first.</div>}
@@ -544,7 +543,7 @@ export default function Home() {
                                 ) : (
                                   <>
                                     {c.state === "error" && <span style={{ color: "var(--err)" }}>{c.error}</span>}
-                                    <span>{cfg?.video ? "8-second AI clip" : "Provider not connected"}</span>
+                                    <span>{cfg?.video ? "8-second AI clip" : "Premium"}</span>
                                     <button className="btn" disabled={!cfg?.video} onClick={() => makeClip(sc)}>Generate</button>
                                   </>
                                 )}
@@ -618,14 +617,19 @@ export default function Home() {
                 </div>
               </div>
               <div className="panel" style={{ maxWidth: 640, marginTop: 16 }}>
-                <div className="ph"><h2>Connections</h2></div>
+                <div className="ph"><h2>Owner setup</h2><span style={{ fontSize: 12, color: "var(--faint)" }}>Only the site owner needs this</span></div>
                 <div className="pb">
+                  <details>
+                  <summary>Show connection status</summary>
+                  <div style={{ marginTop: 12 }}>
                   <ul className="list" style={{ margin: 0, paddingLeft: 18 }}>
                     <li><b>Free demo mode:</b> always on. Storyboards, cartoon preview, free voices, MP4 and GIF export.</li>
                     <li><b>Script AI:</b> {scriptOk ? `connected (${cfg.script})` : <>using sample scripts. Add <code>OPENROUTER_API_KEY</code> (free at openrouter.ai/keys) or <code>GROQ_API_KEY</code> in Vercel, then redeploy.</>}</li>
                     <li><b>AI video mode:</b> {cfg?.video ? `connected (${cfg.veoModel})` : <>not connected. Later: add <code>GEMINI_API_KEY</code> (Google AI Studio, billing on), then redeploy.</>}</li>
                     <li><b>Password:</b> {cfg?.passwordRequired ? "on" : <>off. Set <code>APP_PASSWORD</code> before sharing.</>}</li>
                   </ul>
+                  </div>
+                  </details>
                   {cfg?.passwordRequired && <button className="btn" style={{ marginTop: 12 }} onClick={() => setPassword("")}>Sign out</button>}
                 </div>
               </div>
