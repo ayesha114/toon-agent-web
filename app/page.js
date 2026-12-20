@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { buildPlan, drawFrame, loadFonts, recordVideo, makeGif } from "../lib/animatic";
+import { buildPlan, drawFrame, loadFonts, recordVideo, makeGif, scheduleVoices } from "../lib/animatic";
+import { prepareVoices } from "../lib/voices";
 
 const MODES = [["funny", "Funny"], ["informative", "Informative"], ["emotional", "Emotional"]];
 const LANGS = [["urdu", "Urdu"], ["english", "English"], ["punjabi", "Punjabi"]];
@@ -54,6 +55,11 @@ export default function Home() {
   const [copied, setCopied] = useState("");
   const [exporting, setExporting] = useState(null); // {kind, p}
   const [playing, setPlaying] = useState(false);
+  const [style, setStyle] = useState("cartoon");
+  const [voiceData, setVoiceData] = useState(null); // {voices, cast, forKey}
+  const [voiceState, setVoiceState] = useState(""); // "", "loading", "ok", "failed"
+  const [voiceP, setVoiceP] = useState(0);
+  const audioRef = useRef(null);
   const timers = useRef({});
   const canvasRef = useRef(null);
   const rafRef = useRef(0);
@@ -64,7 +70,26 @@ export default function Home() {
     return () => { Object.values(timers.current).forEach(clearTimeout); cancelAnimationFrame(rafRef.current); };
   }, []);
 
-  const plan = script ? buildPlan(script, { mode, language, aspect, handle }) : null;
+  const vKey = script ? `${script.__id}|${language}|${JSON.stringify(script.scenes.map((x) => x.lines))}` : "";
+  const vd = voiceData && voiceData.forKey === vKey ? voiceData : null;
+  const plan = script ? buildPlan(script, { mode, language, aspect, handle, style, voices: vd?.voices, cast: vd?.cast }) : null;
+
+  async function ensureVoices() {
+    if (!script || vd || voiceState === "failed") return vd;
+    setVoiceState("loading"); setVoiceP(0);
+    try {
+      const r = await prepareVoices(script, language, headers, setVoiceP);
+      const data = { ...r, forKey: vKey };
+      setVoiceData(data); setVoiceState("ok");
+      return data;
+    } catch (e) {
+      setVoiceState("failed"); setErr(`Free voice is not available right now (${e.message}). The video will play without voice.`);
+      return null;
+    }
+  }
+  function currentPlan(data) {
+    return buildPlan(script, { mode, language, aspect, handle, style, voices: data?.voices, cast: data?.cast });
+  }
 
   // draw first frame whenever the script/settings change
   useEffect(() => {
@@ -73,7 +98,10 @@ export default function Home() {
     c.width = plan.W; c.height = plan.H;
     loadFonts().then(() => drawFrame(c.getContext("2d"), plan, 1.2));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [script, mode, language, aspect, handle, view]);
+  }, [script, mode, language, aspect, handle, view, style, voiceData]);
+
+  // fetch voices as soon as a script arrives
+  useEffect(() => { if (script && style === "cartoon") ensureVoices(); /* eslint-disable-next-line */ }, [vKey, style]);
 
   useEffect(() => {
     if (script && Object.values(clips).some((c) => c.state === "done")) saveToLibrary(script, clips);
@@ -103,29 +131,40 @@ export default function Home() {
     setLibrary((old) => [item, ...old.filter((x) => x.id !== id)].slice(0, 50));
   }
 
-  function play() {
-    if (!plan) return;
-    const c = canvasRef.current; c.width = plan.W; c.height = plan.H;
+  function stopPlay() { cancelAnimationFrame(rafRef.current); audioRef.current?.stop(); audioRef.current = null; setPlaying(false); }
+
+  async function play() {
+    if (!script) return;
+    if (playing) return stopPlay();
+    const data = style === "cartoon" ? await ensureVoices() : null;
+    const p = currentPlan(data);
+    await loadFonts();
+    const c = canvasRef.current; c.width = p.W; c.height = p.H;
     const ctx = c.getContext("2d");
-    cancelAnimationFrame(rafRef.current);
+    stopPlay();
     setPlaying(true);
-    const t0 = performance.now();
+    const audio = data ? scheduleVoices(p) : null;
+    audioRef.current = audio;
+    const t0 = performance.now() + 100;
     const loop = () => {
-      const t = (performance.now() - t0) / 1000;
-      drawFrame(ctx, plan, Math.min(t, plan.duration - 0.001));
-      if (t < plan.duration) rafRef.current = requestAnimationFrame(loop);
-      else setPlaying(false);
+      const t = audio ? audio.ac.currentTime - audio.t0 : (performance.now() - t0) / 1000;
+      drawFrame(ctx, p, Math.max(0, Math.min(t, p.duration - 0.001)));
+      if (t < p.duration) rafRef.current = requestAnimationFrame(loop);
+      else stopPlay();
     };
     loop();
   }
 
   async function exportVideo() {
-    cancelAnimationFrame(rafRef.current); setPlaying(false);
-    setExporting({ kind: "video", p: 0 }); setErr("");
+    stopPlay();
+    setErr("");
+    const data = style === "cartoon" ? await ensureVoices() : null;
+    const p0 = currentPlan(data);
+    setExporting({ kind: "video", p: 0 });
     try {
       await loadFonts();
-      const c = canvasRef.current; c.width = plan.W; c.height = plan.H;
-      const { blob, ext } = await recordVideo(c, plan, (p) => setExporting({ kind: "video", p }));
+      const c = canvasRef.current; c.width = p0.W; c.height = p0.H;
+      const { blob, ext } = await recordVideo(c, p0, (p) => setExporting({ kind: "video", p }));
       download(blob, `${slug()}.${ext}`);
     } catch (e) { setErr(String(e.message || e)); }
     setExporting(null);
@@ -135,7 +174,8 @@ export default function Home() {
     setExporting({ kind: "gif", p: 0 }); setErr("");
     try {
       await loadFonts();
-      const blob = await makeGif(plan, { width: aspect === "16:9" ? 480 : 300, fps: 10, onProgress: (p) => setExporting({ kind: "gif", p }) });
+      const data = style === "cartoon" ? await ensureVoices() : null;
+      const blob = await makeGif(currentPlan(data), { width: aspect === "16:9" ? 480 : 300, fps: 10, onProgress: (p) => setExporting({ kind: "gif", p }) });
       download(blob, `${slug()}.gif`);
     } catch (e) { setErr(String(e.message || e)); }
     setExporting(null);
@@ -269,14 +309,25 @@ export default function Home() {
                       <div className="stage" style={{ marginTop: 18 }}>
                         <div className={`canvas-wrap ${aspect === "16:9" ? "v169" : "v916"}`}><canvas ref={canvasRef} /></div>
                         <div>
-                          <p style={{ margin: "0 0 4px", fontWeight: 600 }}>Free caption video</p>
+                          <div className="seg" style={{ maxWidth: 360, marginBottom: 14 }}>
+                            <button className={style === "cartoon" ? "on" : ""} onClick={() => { stopPlay(); setStyle("cartoon"); }}>Cartoon + voice</button>
+                            <button className={style === "captions" ? "on" : ""} onClick={() => { stopPlay(); setStyle("captions"); }}>Text story</button>
+                          </div>
                           <p style={{ margin: "0 0 16px", color: "var(--muted)", lineHeight: 1.6 }}>
-                            Animated text story built from your script, {Math.round(plan.duration)} seconds. Made in your browser at no cost. It has no voice, so add a voice-over or music in CapCut if you want sound.
+                            {style === "cartoon"
+                              ? <>Free test video: cartoon characters act out your script and talk with an AI voice, mouths moving with the words. {Math.round(plan.duration)} seconds. Real AI video replaces this once the API is on.</>
+                              : <>Animated text story with no characters or voice, {Math.round(plan.duration)} seconds.</>}
                           </p>
+                          {style === "cartoon" && (
+                            <p style={{ margin: "0 0 14px", fontSize: 13, color: voiceState === "failed" ? "var(--warn)" : "var(--muted)" }}>
+                              <span className={`dot ${voiceState === "ok" ? "ok" : "warn"}`} />
+                              {voiceState === "loading" ? `Recording voices… ${Math.round(voiceP * 100)}%` : voiceState === "ok" ? "Voices ready" : voiceState === "failed" ? "Voice unavailable, plays silent" : "Voices load when you press Play"}
+                            </p>
+                          )}
                           <div className="row">
-                            <button className="btn" disabled={!!exporting} onClick={play}>{playing ? "Playing…" : "Play"}</button>
-                            <button className="btn primary" disabled={!!exporting} onClick={exportVideo}>Export video</button>
-                            <button className="btn" disabled={!!exporting} onClick={exportGif}>Export GIF</button>
+                            <button className="btn" disabled={!!exporting || voiceState === "loading"} onClick={play}>{playing ? "Stop" : "Play"}</button>
+                            <button className="btn primary" disabled={!!exporting || voiceState === "loading"} onClick={exportVideo}>Export video</button>
+                            <button className="btn" disabled={!!exporting || voiceState === "loading"} onClick={exportGif}>Export GIF</button>
                           </div>
                           {exporting && (
                             <div style={{ marginTop: 14, color: "var(--muted)", fontSize: 13 }}>
@@ -284,7 +335,7 @@ export default function Home() {
                               <div className="bar"><i style={{ width: `${exporting.p * 100}%` }} /></div>
                             </div>
                           )}
-                          <p style={{ marginTop: 16, fontSize: 12, color: "var(--faint)" }}>Video exports as MP4 in Chrome and Edge (WebM in some browsers). Set your @handle in Settings to show it on the video.</p>
+                          <p style={{ marginTop: 16, fontSize: 12, color: "var(--faint)" }}>Video exports as MP4 with sound in Chrome and Edge (WebM in some browsers). It records in real time, so keep the tab open. GIFs have no sound. Set your @handle in Settings.</p>
                         </div>
                       </div>
                     )}
