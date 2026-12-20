@@ -25,20 +25,39 @@ async function viaGroq(prompt) {
   return parseJSON(j.choices[0].message.content);
 }
 
-async function viaOpenRouter(prompt) {
+let freeModels = null;
+async function listFreeModels() {
+  if (freeModels) return freeModels;
+  try {
+    const r = await fetch("https://openrouter.ai/api/v1/models");
+    const j = await r.json();
+    const ids = (j.data || []).filter((m) => m.id.endsWith(":free") || (m.pricing && Number(m.pricing.prompt) === 0 && Number(m.pricing.completion) === 0)).map((m) => m.id);
+    const rank = (id) => ["llama-3.3-70b", "gpt-oss-120b", "deepseek", "qwen3", "gemma-3-27b", "mistral", "llama"].findIndex((k) => id.includes(k));
+    freeModels = ids.sort((x, y) => (rank(x) < 0 ? 99 : rank(x)) - (rank(y) < 0 ? 99 : rank(y)));
+  } catch { freeModels = []; }
+  return freeModels;
+}
+
+async function openRouterCall(model, prompt) {
   const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
     method: "POST",
     headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, "Content-Type": "application/json", "X-Title": "Toon Agent" },
-    body: JSON.stringify({
-      model: process.env.OPENROUTER_MODEL || "meta-llama/llama-3.3-70b-instruct:free",
-      messages: [{ role: "user", content: prompt }],
-      temperature: 0.9,
-      response_format: { type: "json_object" },
-    }),
+    body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], temperature: 0.9 }),
   });
   const j = await r.json();
-  if (!r.ok) throw new Error(j?.error?.message || `OpenRouter error ${r.status}`);
+  if (!r.ok || !j.choices?.[0]?.message?.content) throw new Error(j?.error?.message || `OpenRouter error ${r.status}`);
   return parseJSON(j.choices[0].message.content);
+}
+
+// Tries the chosen model, then whatever OpenRouter currently offers for free.
+async function viaOpenRouter(prompt) {
+  const tried = [];
+  const list = [...(process.env.OPENROUTER_MODEL ? [process.env.OPENROUTER_MODEL] : []), "openrouter/free", ...(await listFreeModels())];
+  let lastErr;
+  for (const m of [...new Set(list)].slice(0, 6)) {
+    try { return await openRouterCall(m, prompt); } catch (e) { tried.push(m); lastErr = e; }
+  }
+  throw new Error(`No free model answered (${lastErr?.message || "unknown"})`);
 }
 
 async function viaGemini(prompt) {
