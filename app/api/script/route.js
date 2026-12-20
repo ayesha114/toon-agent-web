@@ -51,11 +51,13 @@ function castDemo(s, cast) {
     return { name: n.name, look: n.look };
   });
   const sw = (str) => Object.entries(map).reduce((acc, [a, b]) => acc.split(a).join(b), String(str || ""));
+  s.hook = sw(s.hook);
   s.scenes = s.scenes.map((sc) => ({
     ...sc,
     action: sw(sc.action),
     video_prompt: sw(sc.video_prompt),
-    lines: sc.lines.map((l) => ({ ...l, speaker: map[l.speaker] || l.speaker })),
+    lines: sc.lines.map((l) => ({ ...l, speaker: map[l.speaker] || l.speaker, roman: sw(l.roman), english: sw(l.english) })),
+    narration: sc.narration ? { ...sc.narration, roman: sw(sc.narration.roman), english: sw(sc.narration.english) } : sc.narration,
   }));
   return s;
 }

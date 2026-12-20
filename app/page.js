@@ -375,6 +375,11 @@ export default function Home() {
                     </div>
                     <label className="f">Idea <span style={{ color: "var(--faint)" }}>(optional)</span></label>
                     <textarea value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Leave empty and the agent picks one" />
+                    {cfg && cfg.script === "demo" && (
+                      <div className="note" style={{ marginTop: 8, marginBottom: 0, color: "var(--warn)" }}>
+                        Script AI is not connected, so your idea can't be used yet. You'll get one of 3 sample stories. Add the free <code>GROQ_API_KEY</code> in Vercel (Settings page shows how) to write a new story from any idea.
+                      </div>
+                    )}
                     <div className="chips">{IDEAS[mode].map((i) => <button key={i} className="chip" onClick={() => setTopic(i)}>{i}</button>)}</div>
                     <label className="f">Scenes</label>
                     <div className="seg">{[2, 3, 4, 6].map((n) => <button key={n} className={scenes === n ? "on" : ""} onClick={() => setScenes(n)}>{n}</button>)}</div>
@@ -415,7 +420,7 @@ export default function Home() {
 
                     {script && (
                       <div style={{ marginBottom: 16 }}>
-                        {source === "demo" && <div className="note">Sample script (no script AI key yet). Add a free <code>GROQ_API_KEY</code> in Vercel and every run writes a new story with your cast.</div>}
+                        {source === "demo" && <div className="note" style={{ color: "var(--warn)" }}>This is a fixed sample story{topic ? <>, not about "{topic}"</> : null}. Script AI is not connected. Add the free <code>GROQ_API_KEY</code> in Vercel and every run writes a new story from your idea and cast.</div>}
                         <p className="stitle">{script.title}</p>
                         <p className="shook">{script.hook}</p>
                       </div>
