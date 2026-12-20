@@ -6,7 +6,14 @@ export const maxDuration = 60;
 
 function parseJSON(text) {
   const s = text.indexOf("{"), e = text.lastIndexOf("}");
-  return JSON.parse(text.slice(s, e + 1));
+  const j = JSON.parse(text.slice(s, e + 1));
+  if (!Array.isArray(j.scenes) || !j.scenes.length) throw new Error("AI returned an incomplete story");
+  j.characters = Array.isArray(j.characters) ? j.characters : [];
+  j.scenes = j.scenes.map((sc, i) => ({ ...sc, n: i + 1, lines: Array.isArray(sc.lines) ? sc.lines.filter((l) => l && l.text) : [], video_prompt: sc.video_prompt || "" }));
+  for (const sc of j.scenes) for (const l of sc.lines) if (!j.characters.some((c) => c.name === l.speaker)) j.characters.push({ name: l.speaker, look: "" });
+  j.captions = j.captions || {};
+  j.hashtags = Array.isArray(j.hashtags) ? j.hashtags : [];
+  return j;
 }
 
 async function viaGroq(prompt) {
@@ -38,13 +45,15 @@ async function listFreeModels() {
   return freeModels;
 }
 
-async function openRouterCall(model, prompt) {
+async function openRouterCall(model, prompt, ms) {
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), ms);
   const r = await fetch("https://openrouter.ai/api/v1/chat/completions", {
-    method: "POST",
+    method: "POST", signal: ctl.signal,
     headers: { Authorization: `Bearer ${process.env.OPENROUTER_API_KEY}`, "Content-Type": "application/json", "X-Title": "Toon Agent" },
     body: JSON.stringify({ model, messages: [{ role: "user", content: prompt }], temperature: 0.9 }),
   });
-  const j = await r.json();
+  const j = await r.json().finally(() => clearTimeout(timer));
   if (!r.ok || !j.choices?.[0]?.message?.content) throw new Error(j?.error?.message || `OpenRouter error ${r.status}`);
   return parseJSON(j.choices[0].message.content);
 }
@@ -54,8 +63,11 @@ async function viaOpenRouter(prompt) {
   const tried = [];
   const list = [...(process.env.OPENROUTER_MODEL ? [process.env.OPENROUTER_MODEL] : []), "openrouter/free", ...(await listFreeModels())];
   let lastErr;
-  for (const m of [...new Set(list)].slice(0, 6)) {
-    try { return await openRouterCall(m, prompt); } catch (e) { tried.push(m); lastErr = e; }
+  const t0 = Date.now();
+  for (const m of [...new Set(list)].slice(0, 4)) {
+    const left = 52000 - (Date.now() - t0);
+    if (left < 8000) break;
+    try { return await openRouterCall(m, prompt, Math.min(left, 30000)); } catch (e) { tried.push(m); lastErr = e.name === "AbortError" ? new Error(`${m} was too slow`) : e; }
   }
   throw new Error(`No free model answered (${lastErr?.message || "unknown"})`);
 }

@@ -171,7 +171,9 @@ export default function Home() {
         method: "POST", headers,
         body: JSON.stringify({ topic, mode, language, scenes, aspect, narration, cast: cast.map((c) => ({ name: c.name, look: describe(c), personality: c.personality })) }),
       });
-      const j = await r.json();
+      const raw = await r.text();
+      let j;
+      try { j = JSON.parse(raw); } catch { throw new Error(r.status === 504 || /timeout|An error occurred/i.test(raw) ? "The free story AI took too long to answer. Please press Run agent again." : `Server error (${r.status}). Please try again.`); }
       if (r.status === 401) { setPassword(""); throw new Error("Wrong password. Enter it again."); }
       if (!r.ok) throw new Error(j.error || "Script failed");
       const s = j.script;
