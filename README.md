@@ -12,7 +12,8 @@ AI agent website: writes funny, informative and emotional short-video scripts in
 ## Environment variables (set in Vercel)
 | Name | Needed | What |
 |---|---|---|
-| APP_PASSWORD | yes, before sharing | Password your friends type |
+| APP_PASSWORD | yes | Owner sign-in password. AI pictures and AI video only work when it is set, so strangers cannot use up your quota |
+| SESSION_SECRET | optional | Long random text for signing sessions. Change it to sign everyone out |
 | GROQ_API_KEY | for real scripts | Free at https://console.groq.com/keys |
 | GEMINI_API_KEY | for videos | https://aistudio.google.com/apikey (billing on) |
 | CF_ACCOUNT_ID, CF_API_TOKEN | for AI pictures | Free Cloudflare account > AI > Workers AI > Use REST API (about 70 free pictures a day) |

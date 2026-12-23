@@ -1,4 +1,4 @@
-import { checkAuth } from "../../../lib/auth";
+import { checkAuth, readJson } from "../../../lib/auth";
 
 // Free AI pictures: FLUX.2 [klein] on Cloudflare Workers AI (10,000 free neurons a day, roughly 70-90 images).
 // Up to 4 reference images (data URLs, each under 512x512) keep a face, product or character the same.
@@ -26,16 +26,17 @@ async function run(model, init) {
 }
 
 export async function POST(req) {
-  const denied = checkAuth(req);
+  const denied = checkAuth(req, { bucket: "image", owner: true });
   if (denied) return denied;
   if (!process.env.CF_ACCOUNT_ID || !process.env.CF_API_TOKEN) return Response.json({ error: "AI pictures are not switched on yet." }, { status: 503 });
-  const b = await req.json().catch(() => ({}));
+  let b = {};
+  try { b = await readJson(req, 4 * 1024 * 1024); } catch { return Response.json({ error: "Picture is too large." }, { status: 413 }); }
   const prompt = String(b.prompt || "").slice(0, 2000);
   if (!prompt) return Response.json({ error: "Describe the picture first." }, { status: 400 });
   const clamp = (v, d) => Math.max(256, Math.min(1920, Math.round((parseInt(v) || d) / 16) * 16));
   const width = clamp(b.width, 1024), height = clamp(b.height, 1024);
   const seed = Number.isFinite(b.seed) ? Math.floor(b.seed) : Math.floor(Math.random() * 2 ** 31);
-  const refs = (Array.isArray(b.refs) ? b.refs : []).slice(0, 4).map(dataUrlToBlob).filter(Boolean);
+  const refs = (Array.isArray(b.refs) ? b.refs : []).slice(0, 4).filter((u) => typeof u === "string" && u.length < 1_000_000).map(dataUrlToBlob).filter(Boolean);
   try {
     const form = new FormData();
     form.append("prompt", prompt);

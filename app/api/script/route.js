@@ -1,4 +1,4 @@
-import { checkAuth } from "../../../lib/auth";
+import { checkAuth, readJson } from "../../../lib/auth";
 import { buildPrompt } from "../../../lib/prompt";
 import { demoScript } from "../../../lib/demo";
 import { askLLM, llmAvailable } from "../../../lib/llm";
@@ -40,9 +40,10 @@ function castDemo(s, cast) {
 }
 
 export async function POST(req) {
-  const denied = checkAuth(req);
+  const denied = checkAuth(req, { bucket: "script" });
   if (denied) return denied;
-  const body = await req.json();
+  let body;
+  try { body = await readJson(req, 32 * 1024); } catch { return Response.json({ error: "bad request" }, { status: 400 }); }
   const opts = {
     topic: (body.topic || "").slice(0, 500),
     mode: body.mode || "funny",

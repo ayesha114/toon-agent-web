@@ -1,4 +1,4 @@
-import { checkAuth } from "../../../lib/auth";
+import { checkAuth, readJson } from "../../../lib/auth";
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
 
 export const runtime = "nodejs";
@@ -7,9 +7,11 @@ export const maxDuration = 30;
 const ALLOWED = /^(ur-PK|en-IN|en-US|en-GB|pa-IN)-[A-Za-z]+Neural$/;
 
 export async function POST(req) {
-  const denied = checkAuth(req);
+  const denied = checkAuth(req, { bucket: "tts" });
   if (denied) return denied;
-  const { text, voice, pitch, rate } = await req.json();
+  let body;
+  try { body = await readJson(req, 4096); } catch { return Response.json({ error: "bad request" }, { status: 400 }); }
+  const { text, voice, pitch, rate } = body;
   if (!text || !ALLOWED.test(voice || "")) return Response.json({ error: "bad request" }, { status: 400 });
   const tts = new MsEdgeTTS();
   try {

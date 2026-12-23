@@ -298,3 +298,7 @@ code{background:var(--panel2);border:1px solid var(--line);padding:1px 5px;borde
 .dprev{position:relative}
 .prevnote{position:absolute;inset:auto 0 50% 0;text-align:center;color:#fff;font-size:15px;font-weight:600;text-shadow:0 2px 12px rgba(0,0,0,.6);pointer-events:none}
 .dctl textarea,.dctl input:not([type=range]){width:100%}
+.lockwrap{min-height:100vh;display:grid;place-items:center;padding:24px}
+.lockcard{width:100%;max-width:380px;background:var(--panel);border:1px solid var(--line2);border-radius:16px;padding:28px;display:flex;flex-direction:column;gap:12px;box-shadow:0 20px 60px rgba(0,0,0,.4)}
+.lockcard h2{margin:0;font-size:22px;letter-spacing:-.02em}
+.lockcard p{margin:0 0 4px;color:var(--muted);font-size:14px}

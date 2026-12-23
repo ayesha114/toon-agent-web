@@ -1,4 +1,4 @@
-import { checkAuth } from "../../../lib/auth";
+import { checkAuth, readJson } from "../../../lib/auth";
 import { askLLM, llmAvailable } from "../../../lib/llm";
 import { bankImageText, bankStickers, bankIdeas } from "../../../lib/textbank";
 import { moodFromText } from "../../../lib/mood";
@@ -36,9 +36,10 @@ Return JSON only: {"ideas":[{"topic":"...","mode":"funny|informative|emotional"}
 }
 
 export async function POST(req) {
-  const denied = checkAuth(req);
+  const denied = checkAuth(req, { bucket: "text" });
   if (denied) return denied;
-  const b = await req.json().catch(() => ({}));
+  let b = {};
+  try { b = await readJson(req, 16 * 1024); } catch { return Response.json({ error: "bad request" }, { status: 400 }); }
   const kind = b.kind;
   b.count = Math.min(Math.max(parseInt(b.count) || 7, 1), 30);
   const fallback = () =>

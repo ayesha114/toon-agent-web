@@ -1,7 +1,7 @@
 import { checkAuth } from "../../../../lib/auth";
 
 export async function GET(req) {
-  const denied = checkAuth(req);
+  const denied = checkAuth(req, { bucket: "status", owner: true });
   if (denied) return denied;
   const op = new URL(req.url).searchParams.get("op") || "";
   if (!/^models\/[\w.-]+\/operations\/[\w-]+$/.test(op)) return Response.json({ error: "bad op" }, { status: 400 });

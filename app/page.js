@@ -4,6 +4,9 @@ import { buildPlan, drawFrame, loadFonts, recordVideo, makeGif, scheduleVoices }
 import { prepareVoices, sceneItems } from "../lib/voices";
 import { demoScript } from "../lib/demo";
 import { characterFromLook } from "../lib/chargen";
+import { STYLES, MOOD_WORDS } from "../lib/imageprompt";
+import { moodFromText } from "../lib/mood";
+import { loadImage, shrinkDataUrl } from "../lib/design";
 import Publish from "./Publish";
 import DesignStudio from "./DesignStudio";
 import Autopilot from "./Autopilot";
@@ -51,8 +54,13 @@ const SAMPLE_PROJECTS = [["funny", "produce"], ...MODES.map(([m]) => [m, "people
 export default function Home() {
   const [page, setPage] = useState("create");
   const [cfg, setCfg] = useState(null);
-  const [password, setPassword] = useLocal("ta_pass", "");
   const [passInput, setPassInput] = useState("");
+  const [pics, setPics] = useState(null);
+  const [picImgs, setPicImgs] = useState(null);
+  const [picBusy, setPicBusy] = useState(false);
+  const [picProgress, setPicProgress] = useState("");
+  const [loginErr, setLoginErr] = useState("");
+  const [loggingIn, setLoggingIn] = useState(false);
   const [handle, setHandle] = useLocal("ta_handle", "");
   const [narrVoice, setNarrVoice] = useLocal("ta_narrator", "male");
   const [chars, setChars, charsReady] = useLocal("ta_chars", STARTER_CHARACTERS);
@@ -89,7 +97,8 @@ export default function Home() {
   const rafRef = useRef(0);
 
   useEffect(() => {
-    fetch("/api/config").then((r) => r.json()).then(setCfg).catch(() => setCfg({}));
+    try { localStorage.removeItem("ta_pass"); } catch {} // old builds kept the password here
+    fetch("/api/config", { cache: "no-store" }).then((r) => r.json()).then(setCfg).catch(() => setCfg({}));
     loadFonts();
     return () => { Object.values(timers.current).forEach(clearTimeout); cancelAnimationFrame(rafRef.current); audioRef.current?.stop(); };
   }, []);
@@ -97,13 +106,39 @@ export default function Home() {
   // keep selected cast valid
   useEffect(() => { if (charsReady) setCastIds((ids) => ids.filter((id) => chars.some((c) => c.id === id))); }, [chars, charsReady]);
 
-  const headers = { "Content-Type": "application/json", "x-app-password": password || "" };
-  const locked = cfg?.passwordRequired && !password;
+  const headers = { "Content-Type": "application/json" };
+  const locked = cfg?.passwordRequired && !cfg?.authed;
+
+  async function login() {
+    setLoggingIn(true); setLoginErr("");
+    try {
+      const r = await fetch("/api/login", { method: "POST", headers, body: JSON.stringify({ password: passInput }) });
+      const j = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(j.error || "Could not sign in");
+      setPassInput("");
+      setCfg(await (await fetch("/api/config", { cache: "no-store" })).json());
+    } catch (e) { setLoginErr(String(e.message || e)); }
+    setLoggingIn(false);
+  }
+  async function logout() {
+    await fetch("/api/logout", { method: "POST" }).catch(() => {});
+    setCfg((c) => ({ ...c, authed: false }));
+  }
+  // any API call that says the session ended sends you back to the sign-in screen
+  useEffect(() => {
+    const orig = window.fetch;
+    window.fetch = async (...a) => {
+      const res = await orig(...a);
+      if (res.status === 401 && String(a[0]).startsWith("/api/") && !String(a[0]).startsWith("/api/login")) setCfg((c) => (c ? { ...c, authed: false } : c));
+      return res;
+    };
+    return () => { window.fetch = orig; };
+  }, []);
   const profiles = script?.profiles || {};
 
   const vKey = script ? `${script.__id}|${language}|${narrVoice}|${JSON.stringify(script.scenes.map(sceneItems))}|${JSON.stringify(profiles)}` : "";
   const vd = voiceData && voiceData.forKey === vKey ? voiceData : null;
-  const currentPlan = (data) => buildPlan(script, { mode, language, aspect, handle, style, voices: data?.voices, cast: data?.cast || fallbackCast() });
+  const currentPlan = (data) => buildPlan(script, { mode, language, aspect, handle, style: style === "picture" && !picImgs ? "cartoon" : style, voices: data?.voices, cast: data?.cast || fallbackCast(), pictures: picImgs });
   const plan = script ? currentPlan(vd) : null;
 
   function fallbackCast() {
@@ -137,7 +172,7 @@ export default function Home() {
     const firstLine = plan.segs.find((g) => g.type === "line");
     loadFonts().then(() => drawFrame(c.getContext("2d"), plan, firstLine ? firstLine.start + 0.9 : 1.2));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [script, mode, language, aspect, handle, view, studio, style, voiceData]);
+  }, [script, mode, language, aspect, handle, view, studio, style, voiceData, picImgs]);
 
   // storyboard thumbnails (cartoon frames)
   useEffect(() => {
@@ -161,7 +196,7 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [script, view, studio, aspect, language, voiceData]);
 
-  useEffect(() => { if (script && studio === "demo" && style === "cartoon") ensureVoices(); /* eslint-disable-next-line */ }, [vKey, style, studio]);
+  useEffect(() => { if (script && studio === "demo" && style !== "captions") ensureVoices(); /* eslint-disable-next-line */ }, [vKey, style, studio]);
 
   useEffect(() => {
     if (script && Object.values(clips).some((c) => c.state === "done")) saveToLibrary(script, clips);
@@ -180,7 +215,7 @@ export default function Home() {
       const raw = await r.text();
       let j;
       try { j = JSON.parse(raw); } catch { throw new Error(r.status === 504 || /timeout|An error occurred/i.test(raw) ? "The free story AI took too long to answer. Please press Run agent again." : `Server error (${r.status}). Please try again.`); }
-      if (r.status === 401) { setPassword(""); throw new Error("Wrong password. Enter it again."); }
+      if (r.status === 401) throw new Error("Please sign in again.");
       if (!r.ok) throw new Error(j.error || "Script failed");
       const s = j.script;
       if (cast.length) s.profiles = Object.fromEntries(cast.map((c) => [c.name, c]));
@@ -225,12 +260,55 @@ export default function Home() {
     if (window.confirm(`Delete "${it.name || it.script.title}"?`)) setLibrary((old) => old.filter((x) => x.id !== it.id));
   }
 
+  // ---- AI picture story: one AI picture per scene, same characters across scenes ----
+  const picKey = script ? `${script.__id || script.title}|${aspect}` : "";
+  useEffect(() => {
+    if (!pics || pics.key !== picKey || pics.urls.some((u) => !u)) { setPicImgs(null); return; }
+    let off = false;
+    Promise.all(pics.urls.map(loadImage)).then((imgs) => { if (!off) setPicImgs(imgs); }).catch(() => {});
+    return () => { off = true; };
+  }, [pics, picKey]);
+
+  async function makePictures() {
+    if (!script || picBusy) return;
+    setPicBusy(true); setErr("");
+    const [width, height] = aspect === "16:9" ? [1344, 768] : aspect === "1:1" ? [1024, 1024] : [768, 1344];
+    const urls = pics?.key === picKey ? [...pics.urls] : script.scenes.map(() => "");
+    const cast = (script.characters || []).map((c) => `${c.name}: ${c.look || ""}`).join("; ");
+    const look = STYLES["3d"].text;
+    try {
+      let ref = urls.find(Boolean) ? await shrinkDataUrl(urls.find(Boolean), 500) : null;
+      for (let i = 0; i < script.scenes.length; i++) {
+        if (urls[i]) continue;
+        setPicProgress(`${i + 1}/${script.scenes.length}`);
+        const sc = script.scenes[i];
+        const mood = moodFromText(...(sc.lines || []).map((l) => l.english || l.roman || ""));
+        const prompt = [
+          "A single cinematic still frame from an animated short film",
+          sc.video_prompt || sc.setting,
+          cast && `Characters: ${cast}`,
+          MOOD_WORDS[mood] && `the speaking character looks ${MOOD_WORDS[mood]}`,
+          ref && "keep the exact same characters, faces, clothes and art style as image 0",
+          aspect === "9:16" ? "vertical composition, characters in the upper two-thirds" : "wide composition",
+          look, "no text, no letters, no subtitles, no watermark",
+        ].filter(Boolean).join(". ");
+        const r = await fetch("/api/image", { method: "POST", headers, body: JSON.stringify({ prompt, width, height, refs: ref ? [ref] : [] }) });
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok) throw new Error(j.error || "Picture failed. Please try again.");
+        urls[i] = j.image;
+        if (!ref) ref = await shrinkDataUrl(j.image, 500);
+        setPics({ key: picKey, urls: [...urls] });
+      }
+    } catch (e) { setErr(String(e.message || e)); }
+    setPicProgress(""); setPicBusy(false);
+  }
+
   function stopPlay() { cancelAnimationFrame(rafRef.current); audioRef.current?.stop(); audioRef.current = null; setPlaying(false); }
 
   async function play() {
     if (!script) return;
     if (playing) return stopPlay();
-    const data = style === "cartoon" ? await ensureVoices() : null;
+    const data = style !== "captions" ? await ensureVoices() : null;
     const p = currentPlan(data);
     await loadFonts();
     const c = canvasRef.current; if (!c) return;
@@ -252,7 +330,7 @@ export default function Home() {
 
   async function exportVideo() {
     stopPlay(); setErr("");
-    const data = style === "cartoon" ? await ensureVoices() : null;
+    const data = style !== "captions" ? await ensureVoices() : null;
     const p0 = currentPlan(data);
     setExporting({ kind: "video", p: 0 });
     try {
@@ -268,7 +346,7 @@ export default function Home() {
 
   async function exportGif() {
     setErr("");
-    const data = style === "cartoon" ? await ensureVoices() : null;
+    const data = style !== "captions" ? await ensureVoices() : null;
     setExporting({ kind: "gif", p: 0 });
     try {
       await loadFonts();
@@ -310,7 +388,7 @@ export default function Home() {
     timers.current[n] = setTimeout(tick, 10000);
   }
 
-  const fileUrl = (uri) => `/api/video/file?uri=${encodeURIComponent(uri)}&p=${encodeURIComponent(password || "")}`;
+  const fileUrl = (uri) => `/api/video/file?uri=${encodeURIComponent(uri)}`;
   function copy(text, key) { navigator.clipboard.writeText(text); setCopied(key); setTimeout(() => setCopied(""), 1500); }
 
   function downloadScript() {
@@ -324,11 +402,15 @@ export default function Home() {
 
   if (locked) {
     return (
-      <div className="panel lock">
-        <div className="brand" style={{ padding: 0, marginBottom: 16 }}><span className="mark" />Toon Agent</div>
-        <label className="f">Access password</label>
-        <input type="password" value={passInput} onChange={(e) => setPassInput(e.target.value)} onKeyDown={(e) => e.key === "Enter" && setPassword(passInput)} />
-        <button className="btn primary block" onClick={() => setPassword(passInput)}>Continue</button>
+      <div className="lockwrap">
+        <form className="lockcard" onSubmit={(e) => { e.preventDefault(); login(); }}>
+          <div className="logo" style={{ marginBottom: 20 }}><span className="mark" />Toon Agent</div>
+          <h2>Sign in</h2>
+          <p>Enter the access password to open the studio.</p>
+          <input type="password" autoComplete="current-password" autoFocus value={passInput} onChange={(e) => setPassInput(e.target.value)} placeholder="Password" />
+          {loginErr && <div className="note err">{loginErr}</div>}
+          <button className="btn primary block" disabled={loggingIn || !passInput}>{loggingIn ? "Signing in…" : "Continue"}</button>
+        </form>
       </div>
     );
   }
@@ -502,15 +584,27 @@ export default function Home() {
                         <div>
                           <div className="seg" style={{ maxWidth: 360, marginBottom: 14 }}>
                             <button className={style === "cartoon" ? "on" : ""} onClick={() => { stopPlay(); setStyle("cartoon"); }}>Cartoon + voice</button>
+                            {cfg?.images && <button className={style === "picture" ? "on" : ""} onClick={() => { stopPlay(); setStyle("picture"); }}>AI pictures + voice</button>}
                             <button className={style === "captions" ? "on" : ""} onClick={() => { stopPlay(); setStyle("captions"); }}>Text story</button>
                           </div>
                           <p style={{ margin: "0 0 6px", fontWeight: 600 }}>Demo preview · {Math.round(plan.duration)}s</p>
                           <p style={{ margin: "0 0 14px", color: "var(--muted)", lineHeight: 1.6 }}>
-                            {style === "cartoon"
+                            {style === "picture"
+                              ? "Every scene gets its own AI picture with the same characters, a slow cinematic camera move, free AI voices and subtitles."
+                              : style === "cartoon"
                               ? "2D cartoon characters act out the full story with free AI voices, lip movement, narration and subtitles. This is a demo render, not AI-generated video."
                               : "Animated text story with subtitles and no characters or voice."}
                           </p>
-                          {style === "cartoon" && (
+                          {style === "picture" && (
+                            <div style={{ margin: "0 0 14px" }}>
+                              {!picImgs && <button className="btn primary" disabled={picBusy} onClick={makePictures}>
+                                {picBusy ? `Painting scenes… ${picProgress}` : pics?.key === picKey ? "Finish painting scenes" : "Paint scenes with AI"}
+                              </button>}
+                              {picImgs && <button className="btn" disabled={picBusy} onClick={() => { stopPlay(); setPics(null); }}>Paint new pictures</button>}
+                              {!picImgs && !picBusy && <p style={{ fontSize: 13, color: "var(--muted)", margin: "8px 0 0" }}>About 20 seconds per scene. Until then the preview uses the cartoon.</p>}
+                            </div>
+                          )}
+                          {style !== "captions" && (
                             <p style={{ margin: "0 0 14px", fontSize: 13, color: voiceState === "failed" ? "var(--warn)" : "var(--muted)" }}>
                               <span className={`dot ${voiceState === "ok" ? "ok" : "warn"}`} />
                               {voiceState === "loading" ? `Recording voices… ${Math.round(voiceP * 100)}%` : voiceState === "ok" ? "Voices ready" : voiceState === "failed" ? "Voice unavailable, plays silent" : "Voices load when you press Play"}
@@ -662,11 +756,12 @@ export default function Home() {
                     <li><b>Script AI:</b> {scriptOk ? `connected (${cfg.script})` : <>using sample scripts. Add <code>OPENROUTER_API_KEY</code> (free at openrouter.ai/keys) or <code>GROQ_API_KEY</code> in Vercel, then redeploy.</>}</li>
                     <li><b>AI video mode:</b> {cfg?.video ? `connected (${cfg.veoModel})` : <>not connected. Later: add <code>GEMINI_API_KEY</code> (Google AI Studio, billing on), then redeploy.</>}</li>
                     <li><b>YouTube auto-post:</b> {cfg?.youtubeClientId ? "ready" : <>add <code>GOOGLE_CLIENT_ID</code> (Google Cloud OAuth client, free) in Vercel, then redeploy.</>}</li>
-                    <li><b>Password:</b> {cfg?.passwordRequired ? "on" : <>off. Set <code>APP_PASSWORD</code> before sharing.</>}</li>
+                    <li><b>Password:</b> {cfg?.passwordRequired ? "on (secure sign-in, 30-day session)" : <>off. Set <code>APP_PASSWORD</code> in Vercel. Until then AI pictures and AI video stay switched off so nobody else can use up your quota.</>}</li>
+                    <li><b>AI pictures:</b> {cfg?.images ? "connected" : cfg?.imagesKeys ? "keys added, needs APP_PASSWORD" : <>add <code>CF_ACCOUNT_ID</code> and <code>CF_API_TOKEN</code> (free Cloudflare Workers AI).</>}</li>
                   </ul>
                   </div>
                   </details>
-                  {cfg?.passwordRequired && <button className="btn" style={{ marginTop: 12 }} onClick={() => setPassword("")}>Sign out</button>}
+                  {cfg?.passwordRequired && <button className="btn" style={{ marginTop: 12 }} onClick={logout}>Sign out</button>}
                 </div>
               </div>
             </>
