@@ -285,6 +285,9 @@ export default function Home() {
         const mood = moodFromText(...(sc.lines || []).map((l) => l.english || l.roman || ""));
         const prompt = [
           "A single cinematic still frame from an animated short film",
+          mode === "funny" && "a hilarious comedy moment, exaggerated cartoon expressions and body language, comic timing, playful and colourful",
+          mode === "emotional" && "a touching heartfelt moment, warm soft light",
+          sc.action,
           sc.video_prompt || sc.setting,
           cast && `Characters: ${cast}`,
           MOOD_WORDS[mood] && `the speaking character looks ${MOOD_WORDS[mood]}`,
