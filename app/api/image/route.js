@@ -14,16 +14,28 @@ function dataUrlToBlob(u) {
   return new Blob([Buffer.from(m[2], "base64")], { type: m[1] });
 }
 
+const cfId = () => String(process.env.CF_ACCOUNT_ID || "").trim().replace(/^["']|["']$/g, "");
+const cfToken = () => String(process.env.CF_API_TOKEN || "").trim().replace(/^["']|["']$/g, "").replace(/^Bearer\s+/i, "");
+
 async function run(model, init) {
-  const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${process.env.CF_ACCOUNT_ID}/ai/run/${model}`, {
+  const r = await fetch(`https://api.cloudflare.com/client/v4/accounts/${cfId()}/ai/run/${model}`, {
     method: "POST",
     ...init,
-    headers: { Authorization: `Bearer ${process.env.CF_API_TOKEN}`, ...(init.headers || {}) },
+    headers: { Authorization: `Bearer ${cfToken()}`, ...(init.headers || {}) },
   });
   const j = await r.json().catch(() => ({}));
   const img = j?.result?.image;
-  if (!r.ok || !img) throw new Error(j?.errors?.[0]?.message || `Image service error ${r.status}`);
+  if (!r.ok || !img) { const e = new Error(j?.errors?.[0]?.message || `Image service error ${r.status}`); e.status = r.status; throw e; }
   return `data:image/jpeg;base64,${img}`;
+}
+
+// Owner-only route, so a plain-language reason is safe to show and saves guesswork.
+function explain(e) {
+  const m = String(e?.message || ""), st = e?.status || 0;
+  if (st === 401 || st === 403 || /auth|token|permission/i.test(m)) return "Cloudflare did not accept the key. In Vercel, check CF_API_TOKEN was made with the \"Workers AI\" template and has no extra spaces, then redeploy.";
+  if (st === 404 || /account|route|could not route/i.test(m)) return "Cloudflare could not find your account. In Vercel, CF_ACCOUNT_ID must be the 32-character Account ID (from the dashboard address bar), then redeploy.";
+  if (st === 429 || /neuron|limit|quota|capacity/i.test(m)) return "Today's free picture allowance is used up. It resets at midnight UTC (5 AM in Pakistan).";
+  return `The picture engine is busy. Please try again. (${m.slice(0, 120) || st})`;
 }
 
 export async function POST(req) {
@@ -52,12 +64,12 @@ export async function POST(req) {
     try { return Response.json({ image: await run(model, { body: form() }), seed, model: name }); }
     catch (e) { lastErr = e; console.error("[image]", name, String(e.message || e).slice(0, 200)); }
   }
-  if (refs.length) return Response.json({ error: "The picture engine is busy. Please try again." }, { status: 502 });
+  if (refs.length) return Response.json({ error: explain(lastErr) }, { status: 502 });
   try {
     const image = await run(SCHNELL, { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, steps: 8, seed }) });
     return Response.json({ image, seed, model: "flux-1-schnell" });
   } catch (e2) {
     console.error("[image] schnell", String(e2.message || e2).slice(0, 200), lastErr && String(lastErr.message));
-    return Response.json({ error: "The picture engine is busy. Please try again." }, { status: 502 });
+    return Response.json({ error: explain(lastErr?.status === 401 || lastErr?.status === 403 || lastErr?.status === 404 ? lastErr : e2) }, { status: 502 });
   }
 }
