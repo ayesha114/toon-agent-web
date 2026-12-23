@@ -4,6 +4,7 @@ import { checkAuth, readJson } from "../../../lib/auth";
 // Up to 4 reference images (data URLs, each under 512x512) keep a face, product or character the same.
 export const maxDuration = 60;
 
+const KLEIN9 = "@cf/black-forest-labs/flux-2-klein-9b"; // sharper, better faces
 const KLEIN = "@cf/black-forest-labs/flux-2-klein-4b";
 const SCHNELL = "@cf/black-forest-labs/flux-1-schnell";
 
@@ -37,21 +38,26 @@ export async function POST(req) {
   const width = clamp(b.width, 1024), height = clamp(b.height, 1024);
   const seed = Number.isFinite(b.seed) ? Math.floor(b.seed) : Math.floor(Math.random() * 2 ** 31);
   const refs = (Array.isArray(b.refs) ? b.refs : []).slice(0, 4).filter((u) => typeof u === "string" && u.length < 1_000_000).map(dataUrlToBlob).filter(Boolean);
+  const form = () => {
+    const f = new FormData();
+    f.append("prompt", prompt);
+    f.append("width", String(width));
+    f.append("height", String(height));
+    f.append("seed", String(seed));
+    refs.forEach((blob, i) => f.append(`input_image_${i}`, blob, `ref${i}.png`));
+    return f;
+  };
+  let lastErr;
+  for (const [model, name] of [[KLEIN9, "flux-2-klein-9b"], [KLEIN, "flux-2-klein-4b"]]) {
+    try { return Response.json({ image: await run(model, { body: form() }), seed, model: name }); }
+    catch (e) { lastErr = e; console.error("[image]", name, String(e.message || e).slice(0, 200)); }
+  }
+  if (refs.length) return Response.json({ error: "The picture engine is busy. Please try again." }, { status: 502 });
   try {
-    const form = new FormData();
-    form.append("prompt", prompt);
-    form.append("width", String(width));
-    form.append("height", String(height));
-    form.append("seed", String(seed));
-    refs.forEach((blob, i) => form.append(`input_image_${i}`, blob, `ref${i}.png`));
-    return Response.json({ image: await run(KLEIN, { body: form }), seed, model: "flux-2-klein" });
-  } catch (e) {
-    if (refs.length) return Response.json({ error: String(e.message || e) }, { status: 502 });
-    try {
-      const image = await run(SCHNELL, { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, steps: 6, seed }) });
-      return Response.json({ image, seed, model: "flux-1-schnell" });
-    } catch (e2) {
-      return Response.json({ error: String(e2.message || e2) }, { status: 502 });
-    }
+    const image = await run(SCHNELL, { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, steps: 8, seed }) });
+    return Response.json({ image, seed, model: "flux-1-schnell" });
+  } catch (e2) {
+    console.error("[image] schnell", String(e2.message || e2).slice(0, 200), lastErr && String(lastErr.message));
+    return Response.json({ error: "The picture engine is busy. Please try again." }, { status: 502 });
   }
 }

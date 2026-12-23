@@ -68,7 +68,7 @@ export default function Home() {
   const [topic, setTopic] = useState("");
   const [mode, setMode] = useState("funny");
   const [language, setLanguage] = useState("urdu");
-  const [scenes, setScenes] = useState(3);
+  const [scenes, setScenes] = useState(5);
   const [aspect, setAspect] = useState("9:16");
   const [castIds, setCastIds] = useState([]);
   const [narration, setNarration] = useState(true);
@@ -86,6 +86,7 @@ export default function Home() {
   const [exporting, setExporting] = useState(null);
   const [playing, setPlaying] = useState(false);
   const [style, setStyle] = useState("cartoon");
+  const [subs, setSubs] = useLocal("ta_subs", "simple");
   const [voiceData, setVoiceData] = useState(null);
   const [voiceState, setVoiceState] = useState("");
   const [voiceP, setVoiceP] = useState(0);
@@ -138,7 +139,7 @@ export default function Home() {
 
   const vKey = script ? `${script.__id}|${language}|${narrVoice}|${JSON.stringify(script.scenes.map(sceneItems))}|${JSON.stringify(profiles)}` : "";
   const vd = voiceData && voiceData.forKey === vKey ? voiceData : null;
-  const currentPlan = (data) => buildPlan(script, { mode, language, aspect, handle, style: style === "picture" && !picImgs ? "cartoon" : style, voices: data?.voices, cast: data?.cast || fallbackCast(), pictures: picImgs });
+  const currentPlan = (data) => buildPlan(script, { mode, language, aspect, handle, style: style === "picture" && !picImgs ? "cartoon" : style, voices: data?.voices, cast: data?.cast || fallbackCast(), pictures: picImgs, subtitles: subs });
   const plan = script ? currentPlan(vd) : null;
 
   function fallbackCast() {
@@ -172,7 +173,7 @@ export default function Home() {
     const firstLine = plan.segs.find((g) => g.type === "line");
     loadFonts().then(() => drawFrame(c.getContext("2d"), plan, firstLine ? firstLine.start + 0.9 : 1.2));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [script, mode, language, aspect, handle, view, studio, style, voiceData, picImgs]);
+  }, [script, mode, language, aspect, handle, view, studio, style, voiceData, picImgs, subs]);
 
   // storyboard thumbnails (cartoon frames)
   useEffect(() => {
@@ -180,7 +181,7 @@ export default function Home() {
     let cancel = false;
     loadFonts().then(() => {
       if (cancel) return;
-      const p = buildPlan(script, { mode, language, aspect, handle, style: "cartoon", voices: vd?.voices, cast: vd?.cast || fallbackCast() });
+      const p = buildPlan(script, { mode, language, aspect, handle, style: picImgs ? "picture" : "cartoon", voices: vd?.voices, cast: vd?.cast || fallbackCast(), pictures: picImgs, subtitles: subs });
       const cv = document.createElement("canvas"); cv.width = p.W; cv.height = p.H;
       const ctx = cv.getContext("2d");
       const out = {};
@@ -194,7 +195,7 @@ export default function Home() {
     });
     return () => { cancel = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [script, view, studio, aspect, language, voiceData]);
+  }, [script, view, studio, aspect, language, voiceData, picImgs, subs]);
 
   useEffect(() => { if (script && studio === "demo" && style !== "captions") ensureVoices(); /* eslint-disable-next-line */ }, [vKey, style, studio]);
 
@@ -305,6 +306,13 @@ export default function Home() {
     } catch (e) { setErr(String(e.message || e)); }
     setPicProgress(""); setPicBusy(false);
   }
+
+  // when AI pictures are on, 3D pictures are the default and the agent paints them by itself
+  useEffect(() => { if (cfg?.images) setStyle((st) => (st === "cartoon" ? "picture" : st)); }, [cfg?.images]);
+  useEffect(() => {
+    if (cfg?.images && style === "picture" && script && studio === "demo" && !picBusy && pics?.key !== picKey) makePictures();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [picKey, style, cfg?.images, studio]);
 
   function stopPlay() { cancelAnimationFrame(rafRef.current); audioRef.current?.stop(); audioRef.current = null; setPlaying(false); }
 
@@ -463,7 +471,7 @@ export default function Home() {
                   <label className="sel"><span>Type</span><select value={mode} onChange={(e) => setMode(e.target.value)}>{MODES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
                   <label className="sel"><span>Language</span><select value={language} onChange={(e) => setLanguage(e.target.value)}>{LANGS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
                   <label className="sel"><span>Format</span><select value={aspect} onChange={(e) => setAspect(e.target.value)}>{FORMATS.map(([k]) => <option key={k} value={k}>{k === "9:16" ? "9:16 Vertical" : k === "1:1" ? "1:1 Square" : "16:9 Wide"}</option>)}</select></label>
-                  <label className="sel"><span>Scenes</span><select value={scenes} onChange={(e) => setScenes(Number(e.target.value))}>{[2, 3, 4, 6].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+                  <label className="sel"><span>Scenes</span><select value={scenes} onChange={(e) => setScenes(Number(e.target.value))}>{[3, 4, 5, 6, 8].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
                   <label className="sel"><span>Characters</span><select value={castIds.length ? "mine" : castType} disabled={!!castIds.length} onChange={(e) => setCastType(e.target.value)}>{castIds.length ? <option value="mine">My picks</option> : null}<option value="people">People</option><option value="produce">Fruits & veg</option><option value="animals">Animals</option></select></label>
                   <label className="sel"><span>Narrator</span><select value={narration ? "on" : "off"} onChange={(e) => setNarration(e.target.value === "on")}><option value="on">On</option><option value="off">Off</option></select></label>
                   <button className="btn primary gen" disabled={busy} onClick={runAgent}>{busy ? <><span className="spin dark" /> Generating…</> : "Generate"}</button>
@@ -577,7 +585,7 @@ export default function Home() {
                             </div>
                           </div>
                         ))}
-                        <p style={{ gridColumn: "1/-1", fontSize: 12, color: "var(--faint)", margin: 0 }}>Storyboard frames are drawn by the free demo renderer. In AI video mode each scene becomes a real 8-second AI clip.</p>
+                        <p style={{ gridColumn: "1/-1", fontSize: 12, color: "var(--faint)", margin: 0 }}>{picImgs ? "Each scene is painted by the agent in 3D with the same characters." : picBusy ? `The agent is painting 3D scenes… ${picProgress}` : "Quick sketch frames. Open Preview to see the final video."}</p>
                       </div>
                     )}
 
@@ -598,6 +606,12 @@ export default function Home() {
                               ? "2D cartoon characters act out the full story with free AI voices, lip movement, narration and subtitles. This is a demo render, not AI-generated video."
                               : "Animated text story with subtitles and no characters or voice."}
                           </p>
+                          <div className="row" style={{ margin: "0 0 14px", alignItems: "center", gap: 10 }}>
+                            <span style={{ fontSize: 13, color: "var(--muted)" }}>On-screen text</span>
+                            <div className="seg" style={{ width: 260 }}>
+                              {[["off", "None"], ["simple", "Clean subtitle"], ["full", "Full script"]].map(([k, l]) => <button key={k} className={subs === k ? "on" : ""} onClick={() => setSubs(k)}>{l}</button>)}
+                            </div>
+                          </div>
                           {style === "picture" && (
                             <div style={{ margin: "0 0 14px" }}>
                               {!picImgs && <button className="btn primary" disabled={picBusy} onClick={makePictures}>

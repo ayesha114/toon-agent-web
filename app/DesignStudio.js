@@ -87,7 +87,8 @@ export default function DesignStudio({ cfg, chars, headers, handle, onManageChar
   const set = (k, v) => setD((o) => ({ ...o, [k]: v }));
 
   // sticker state
-  const [stSource, setStSource] = useState("drawn");
+  const [stSource, setStSource] = useState(aiOn ? "ai" : "drawn");
+  useEffect(() => { if (aiOn) setStSource((x) => (x === "drawn" ? "ai" : x)); }, [aiOn]);
   const [stChar, setStChar] = useState(chars[0]?.id);
   const [stImg, setStImg] = useState(null); // cut-out canvas
   const [stSubject, setStSubject] = useState("a cute mango character");
