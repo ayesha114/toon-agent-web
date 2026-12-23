@@ -24,7 +24,7 @@ function slotTime(dateStr, time) {
 }
 
 export default function Autopilot({ cfg, chars, headers, handle, narrator, onSaveProject }) {
-  const [setup, setSetup] = useLocal("ta_auto_setup", { niche: "Desi family life, funny and relatable", language: "urdu", mix: ["funny", "informative", "emotional"], days: 7, time: "19:00", start: todayISO(), scenes: 3, castIds: [] });
+  const [setup, setSetup] = useLocal("ta_auto_setup", { niche: "Desi family life, funny and relatable", language: "urdu", mix: ["funny", "informative", "emotional"], days: 7, time: "19:00", start: todayISO(), scenes: 3, castIds: [], castType: "people" });
   const [plan, setPlan] = useLocal("ta_auto_plan", []);
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
@@ -42,7 +42,7 @@ export default function Autopilot({ cfg, chars, headers, handle, narrator, onSav
   async function makePlan() {
     setBusy("plan"); setErr("");
     try {
-      const r = await fetch("/api/text", { method: "POST", headers, body: JSON.stringify({ kind: "ideas", niche: setup.niche, language: setup.language, mix: setup.mix, count: setup.days }) });
+      const r = await fetch("/api/text", { method: "POST", headers, body: JSON.stringify({ kind: "ideas", niche: setup.niche, language: setup.language, mix: setup.mix, count: setup.days, castType: setup.castType || "people" }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || "Could not plan right now");
       const start = new Date(`${setup.start}T00:00:00`);
@@ -63,7 +63,7 @@ export default function Autopilot({ cfg, chars, headers, handle, narrator, onSav
   async function runOne(item) {
     const base = { mode: item.mode, language: setup.language, aspect: "9:16", handle, narrator, headers };
     upd(item.id, { state: "writing", p: 0, error: "" });
-    const { script } = await writeScript({ ...base, topic: item.topic, scenes: setup.scenes, narration: true, cast: cast.map((c) => ({ name: c.name, look: describe(c), personality: c.personality, profile: c })) });
+    const { script } = await writeScript({ ...base, topic: item.topic, scenes: setup.scenes, narration: true, castType: setup.castType || "people", cast: cast.map((c) => ({ name: c.name, look: describe(c), personality: c.personality, profile: c })) });
     onSaveProject?.(script, { mode: item.mode, language: setup.language, aspect: "9:16" });
     upd(item.id, { title: script.title });
     const { blob, ext } = await renderVideo(script, { ...base, canvas: canvasRef.current, onStage: (st, p) => upd(item.id, { state: st, p }) });
@@ -112,8 +112,9 @@ export default function Autopilot({ cfg, chars, headers, handle, narrator, onSav
           <div className="fgroup">
             <label className="f">Content mix</label>
             <div className="chips">{MIX.map(([k, l]) => <button key={k} className={`chip ${setup.mix.includes(k) ? "on" : ""}`} onClick={() => S("mix", setup.mix.includes(k) ? setup.mix.filter((x) => x !== k) : [...setup.mix, k])}>{l}</button>)}</div>
-            <div className="row" style={{ marginTop: 10 }}>
+            <div className="row" style={{ marginTop: 10, flexWrap: "wrap" }}>
               <label className="sel"><span>Language</span><select value={setup.language} onChange={(e) => S("language", e.target.value)}>{LANGS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+              <label className="sel"><span>Characters</span><select value={setup.castType || "people"} onChange={(e) => S("castType", e.target.value)}><option value="people">People</option><option value="produce">Fruits & veg</option><option value="animals">Animals</option></select></label>
               <label className="sel"><span>Scenes</span><select value={setup.scenes} onChange={(e) => S("scenes", Number(e.target.value))}>{[2, 3, 4].map((n) => <option key={n}>{n}</option>)}</select></label>
             </div>
           </div>

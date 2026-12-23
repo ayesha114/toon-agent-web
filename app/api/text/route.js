@@ -19,7 +19,7 @@ For each give an expression from: happy, laugh, shocked, talk, sleepy, calm.
 Return JSON only: {"items":[{"text":"...","roman":"...","english":"...","expr":"happy"}]}`;
   if (kind === "ideas")
     return `You plan a daily short-video calendar for a ${b.language} cartoon channel in Pakistan. Niche: "${clip(b.niche, 200) || "desi family life"}". Mix of tones: ${(b.mix || []).join(", ") || "funny, informative, emotional"}.
-Give ${b.count} different video ideas, each one sentence (max 12 words), specific and relatable, no repeats.
+${b.castType === "produce" ? "Every story stars talking fruits, vegetables and desi foods (tamatar, aloo, pyaz, aam, kela, karela, baingan, samosa, chai...) in the viral AI fruit drama style.\n" : b.castType === "animals" ? "Every story stars talking animals.\n" : ""}Give ${b.count} different video ideas, each one sentence (max 12 words), specific and relatable, no repeats.
 Return JSON only: {"ideas":[{"topic":"...","mode":"funny|informative|emotional"}]}`;
   return null;
 }
@@ -31,7 +31,7 @@ export async function POST(req) {
   const kind = b.kind;
   b.count = Math.min(Math.max(parseInt(b.count) || 7, 1), 30);
   const fallback = () =>
-    kind === "image" ? bankImageText(b.mode, b.language) : kind === "stickers" ? { items: bankStickers(b.language) } : { ideas: bankIdeas(b.mix || [], b.count) };
+    kind === "image" ? bankImageText(b.mode, b.language) : kind === "stickers" ? { items: bankStickers(b.language) } : { ideas: bankIdeas(b.mix || [], b.count, b.castType) };
   const p = prompts(kind, b);
   if (!p) return Response.json({ error: "unknown kind" }, { status: 400 });
   if (!llmAvailable()) return Response.json({ source: "builtin", ...fallback() });

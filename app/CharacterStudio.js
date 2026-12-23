@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState } from "react";
 import { drawActor, profileToActor } from "../lib/cartoon";
 import { generateVariations } from "../lib/chargen";
+import { PRODUCE } from "../lib/produce";
 
 export const OUTFITS = ["#5f9e6e", "#9cc79a", "#4f7cb3", "#2f4468", "#c0504d", "#7a2f3a", "#8d9196", "#ecebe6", "#2b2b2e", "#8a5a3c", "#e08fa8", "#e6c25a", "#7d5ba6", "#3f9a96"];
 export const SKINS = ["#f0c39c", "#e8b48a", "#d9a074", "#c98d62", "#a8724a"];
@@ -17,10 +18,15 @@ export const STARTER_CHARACTERS = [
 
 const COLOR_NAMES = { "#5f9e6e": "green", "#9cc79a": "light-green", "#4f7cb3": "blue", "#2f4468": "navy", "#c0504d": "red", "#7a2f3a": "maroon", "#8d9196": "grey", "#ecebe6": "white", "#2b2b2e": "black", "#8a5a3c": "brown", "#e08fa8": "pink", "#e6c25a": "yellow", "#7d5ba6": "purple", "#3f9a96": "teal" };
 
-const SPECIES_LABEL = { cat: "cat", dog: "dog", panda: "panda", rabbit: "rabbit", bear: "bear", fox: "fox" };
+const SPECIES_LABEL = { cat: "cat", dog: "dog", panda: "panda", rabbit: "rabbit", bear: "bear", fox: "fox", ...Object.fromEntries(Object.entries(PRODUCE).map(([k, v]) => [k, v.label.toLowerCase()])) };
 export function describe(c) {
   const style = c.style || "2D cartoon";
   if (c.species && c.species !== "human") {
+    if (PRODUCE[c.species]) {
+      const p = [`3D cartoon talking ${SPECIES_LABEL[c.species]} (${PRODUCE[c.species].ur}) with a cute face, big eyes, tiny arms and legs`, c.gender === "female" ? "female" : "male", c.age === "child" ? "small" : c.age === "elder" ? "old" : "adult"];
+      if (c.hijab) p.push("small dupatta"); if (c.mustache) p.push("mustache"); if (c.glasses) p.push("glasses");
+      return p.join(", ");
+    }
     const parts = [`${style} talking ${SPECIES_LABEL[c.species]}`, c.age === "child" ? "small and cute" : c.age === "elder" ? "old and wise" : "adult"];
     if (c.clothes !== false) parts.push(`wearing ${COLOR_NAMES[c.outfit] || "colorful"} kameez`);
     if (c.glasses) parts.push("glasses");
@@ -74,7 +80,7 @@ function Swatches({ list, value, onChange }) {
   );
 }
 
-const EXAMPLES = ["Funny little boy with spiky hair", "Cute panda in a red kameez", "Lazy talking cat", "Cartoon grandmother with glasses", "Strict teacher with mustache", "Brave girl in pink"];
+const EXAMPLES = ["Dramatic tomato aunty", "Lazy aloo uncle with mustache", "Strict karela teacher with glasses", "Chaunsa mango girl", "Gossiping chai cup", "Funny little boy with spiky hair", "Cute panda in a red kameez", "Cartoon grandmother with glasses"];
 const HAIR_COLORS = ["#1f1a17", "#3b2a20", "#6b4a33", "#a0522d", "#cfcfcf"];
 const FURS = ["#f7f5ef", "#e8a25c", "#c98d62", "#8a5a3c", "#8d9196", "#2b2b2e", "#e0884a"];
 
@@ -172,8 +178,12 @@ export default function CharacterStudio({ chars, setChars }) {
               </div>
               <label className="f">Name</label>
               <input value={draft.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Nana Jaan" />
-              <Opt label="Type" value={draft.species || "human"} onChange={(v) => setDraft((d) => ({ ...d, species: v, skin: v === "human" ? "#e8b48a" : v === "panda" ? "#f7f5ef" : v === "fox" ? "#e0884a" : v === "cat" ? "#e8a25c" : "#c98d62", clothes: v === "human" ? true : d.clothes }))}
-                options={[["human", "Person"], ["cat", "Cat"], ["dog", "Dog"], ["panda", "Panda"], ["bear", "Bear"], ["rabbit", "Rabbit"], ["fox", "Fox"]]} />
+              <label className="f">Type</label>
+              <select className="tsel" value={draft.species || "human"} onChange={(e) => { const v = e.target.value; setDraft((d) => ({ ...d, species: v, skin: PRODUCE[v] ? PRODUCE[v].color : v === "human" ? "#e8b48a" : v === "panda" ? "#f7f5ef" : v === "fox" ? "#e0884a" : v === "cat" ? "#e8a25c" : "#c98d62", clothes: v === "human" ? true : d.clothes })); }}>
+                <optgroup label="People"><option value="human">Person</option></optgroup>
+                <optgroup label="Animals">{[["cat", "Cat"], ["dog", "Dog"], ["panda", "Panda"], ["bear", "Bear"], ["rabbit", "Rabbit"], ["fox", "Fox"]].map(([k, l]) => <option key={k} value={k}>{l}</option>)}</optgroup>
+                <optgroup label="Fruits, vegetables & things">{Object.entries(PRODUCE).map(([k, v]) => <option key={k} value={k}>{v.label} ({v.ur})</option>)}</optgroup>
+              </select>
               <Opt label="Gender" value={draft.gender} onChange={(v) => set("gender", v)} options={[["male", "Male"], ["female", "Female"]]} />
               <Opt label="Age" value={draft.age} onChange={(v) => set("age", v)} options={[["child", "Child"], ["adult", "Adult"], ["elder", "Elder"]]} />
               <Opt label="Face" value={draft.face || "round"} onChange={(v) => set("face", v)} options={[["round", "Round"], ["oval", "Oval"], ["square", "Square"]]} />

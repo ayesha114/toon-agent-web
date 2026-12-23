@@ -50,6 +50,7 @@ export async function POST(req) {
     scenes: Math.min(Math.max(parseInt(body.scenes) || 3, 2), 8),
     aspect: ["16:9", "1:1"].includes(body.aspect) ? body.aspect : "9:16",
     narration: !!body.narration,
+    castType: ["people", "animals", "produce"].includes(body.castType) ? body.castType : "people",
     cast: Array.isArray(body.cast)
       ? body.cast.slice(0, 5).map((c) => ({ name: String(c.name || "").slice(0, 40), look: String(c.look || "").slice(0, 300), personality: String(c.personality || "").slice(0, 150) })).filter((c) => c.name)
       : [],

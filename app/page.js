@@ -41,9 +41,10 @@ function download(blob, name) {
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
 
-const SAMPLE_PROJECTS = MODES.map(([m], i) => {
-  const s = demoScript({ mode: m, scenes: 3, aspect: "9:16", language: "urdu", narration: true });
-  s.__id = `sample-${m}`;
+const SAMPLE_PROJECTS = [["funny", "produce"], ...MODES.map(([m]) => [m, "people"])].map(([m, ct]) => {
+  const s = demoScript({ mode: m, scenes: ct === "produce" ? 4 : 3, aspect: "9:16", language: "urdu", narration: true, castType: ct });
+  s.__id = `sample-${ct === "produce" ? "produce" : m}`;
+  if (ct === "produce") { s.profiles = Object.fromEntries(s.characters.map((c, i) => [c.name, characterFromLook(c.name, c.look, 4242 + i * 101)])); s.autoCast = true; }
   return { id: s.__id, sample: true, at: "2026-12-20T00:00:00Z", mode: m, language: "urdu", aspect: "9:16", name: s.title, script: s, clips: {} };
 });
 
@@ -63,6 +64,7 @@ export default function Home() {
   const [aspect, setAspect] = useState("9:16");
   const [castIds, setCastIds] = useState([]);
   const [narration, setNarration] = useState(true);
+  const [castType, setCastType] = useState("people");
 
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
@@ -173,7 +175,7 @@ export default function Home() {
     try {
       const r = await fetch("/api/script", {
         method: "POST", headers,
-        body: JSON.stringify({ topic, mode, language, scenes, aspect, narration, cast: cast.map((c) => ({ name: c.name, look: describe(c), personality: c.personality })) }),
+        body: JSON.stringify({ topic, mode, language, scenes, aspect, narration, castType, cast: cast.map((c) => ({ name: c.name, look: describe(c), personality: c.personality })) }),
       });
       const raw = await r.text();
       let j;
@@ -336,6 +338,9 @@ export default function Home() {
   const busyMedia = !!exporting || voiceState === "loading";
 
   const TEMPLATES = [
+    { mode: "funny", t: "Tamatar's price goes up and she becomes proud", d: "Fruit & veg drama", ct: "produce" },
+    { mode: "emotional", t: "Old aloo is left alone in the fridge", d: "Fruit & veg drama", ct: "produce" },
+    { mode: "informative", t: "Karela teacher explains why vegetables are healthy", d: "Fruit & veg lesson", ct: "produce" },
     { mode: "funny", t: "Ammi finds my online shopping parcel", d: "Desi family comedy" },
     { mode: "funny", t: "Load shedding in a cricket final", d: "Relatable humour" },
     { mode: "informative", t: "3 money habits for students", d: "Quick tips" },
@@ -343,7 +348,7 @@ export default function Home() {
     { mode: "emotional", t: "A father's old bicycle", d: "Heart-touching story" },
     { mode: "emotional", t: "Rickshaw driver returns a wallet", d: "Kindness story" },
   ];
-  const MODE_ICON = { funny: "😄", informative: "💡", emotional: "❤️" };
+  const MODE_ICON = { funny: "😄", informative: "💡", emotional: "❤️", produce: "🍅" };
 
   return (
     <div className="shell">
@@ -374,6 +379,7 @@ export default function Home() {
                   <label className="sel"><span>Language</span><select value={language} onChange={(e) => setLanguage(e.target.value)}>{LANGS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
                   <label className="sel"><span>Format</span><select value={aspect} onChange={(e) => setAspect(e.target.value)}>{FORMATS.map(([k]) => <option key={k} value={k}>{k === "9:16" ? "9:16 Vertical" : k === "1:1" ? "1:1 Square" : "16:9 Wide"}</option>)}</select></label>
                   <label className="sel"><span>Scenes</span><select value={scenes} onChange={(e) => setScenes(Number(e.target.value))}>{[2, 3, 4, 6].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+                  <label className="sel"><span>Characters</span><select value={castIds.length ? "mine" : castType} disabled={!!castIds.length} onChange={(e) => setCastType(e.target.value)}>{castIds.length ? <option value="mine">My picks</option> : null}<option value="people">People</option><option value="produce">Fruits & veg</option><option value="animals">Animals</option></select></label>
                   <label className="sel"><span>Narrator</span><select value={narration ? "on" : "off"} onChange={(e) => setNarration(e.target.value === "on")}><option value="on">On</option><option value="off">Off</option></select></label>
                   <button className="btn primary gen" disabled={busy} onClick={runAgent}>{busy ? <><span className="spin dark" /> Generating…</> : "Generate"}</button>
                 </div>
@@ -400,9 +406,9 @@ export default function Home() {
 
               <div className="sechead" style={{ marginTop: 36 }}><h3>Start from an idea</h3></div>
               <div className="tgrid">
-                {TEMPLATES.map((x) => (
-                  <button key={x.t} className={`tcard m-${x.mode}`} onClick={() => { setMode(x.mode); setTopic(x.t); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-                    <span className="ticon">{MODE_ICON[x.mode]}</span>
+                {TEMPLATES.slice(0, 9).map((x) => (
+                  <button key={x.t} className={`tcard m-${x.mode}`} onClick={() => { setMode(x.mode); setTopic(x.t); setCastType(x.ct || "people"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+                    <span className="ticon">{MODE_ICON[x.ct || x.mode]}</span>
                     <b>{x.t}</b>
                     <span>{x.d}</span>
                   </button>
@@ -585,7 +591,7 @@ export default function Home() {
             </div>
           )}
 
-          {page === "design" && <DesignStudio chars={chars} headers={headers} handle={handle} onManageChars={() => setPage("characters")} />}
+          {page === "design" && <DesignStudio cfg={cfg} chars={chars} headers={headers} handle={handle} onManageChars={() => setPage("characters")} />}
           {page === "autopilot" && <Autopilot cfg={cfg} chars={chars} headers={headers} handle={handle} narrator={narrVoice} onSaveProject={(s, meta) => setLibrary((old) => [{ id: s.__id, at: new Date().toISOString(), name: s.title, ...meta, script: s, clips: {} }, ...old].slice(0, 60))} />}
           {page === "characters" && <CharacterStudio chars={chars} setChars={setChars} />}
           {page === "publish" && <Publish cfg={cfg} script={script} lastExport={lastExport} />}

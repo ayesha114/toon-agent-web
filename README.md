@@ -15,6 +15,7 @@ AI agent website: writes funny, informative and emotional short-video scripts in
 | APP_PASSWORD | yes, before sharing | Password your friends type |
 | GROQ_API_KEY | for real scripts | Free at https://console.groq.com/keys |
 | GEMINI_API_KEY | for videos | https://aistudio.google.com/apikey (billing on) |
+| CF_ACCOUNT_ID, CF_API_TOKEN | for AI pictures | Free Cloudflare account > AI > Workers AI > Use REST API (about 70 free pictures a day) |
 | VEO_MODEL | optional | default `veo-3.1-generate-preview` |
 | SCRIPT_PROVIDER | optional | `gemini` to write scripts with Gemini instead of Groq |
 
