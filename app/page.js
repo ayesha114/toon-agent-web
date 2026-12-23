@@ -64,6 +64,16 @@ export default function Home() {
   const [handle, setHandle] = useLocal("ta_handle", "");
   const [narrVoice, setNarrVoice] = useLocal("ta_narrator", "male");
   const [chars, setChars, charsReady] = useLocal("ta_chars", STARTER_CHARACTERS);
+  // add the newer ready-made characters once for people who saved the old list
+  useEffect(() => {
+    if (!charsReady) return;
+    try {
+      if (localStorage.getItem("ta_starters_v2")) return;
+      localStorage.setItem("ta_starters_v2", "1");
+      setChars((old) => [...old, ...STARTER_CHARACTERS.filter((c) => !old.some((x) => x.id === c.id || x.name === c.name))]);
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [charsReady]);
 
   const [topic, setTopic] = useState("");
   const [mode, setMode] = useState("funny");
@@ -137,7 +147,7 @@ export default function Home() {
   }, []);
   const profiles = script?.profiles || {};
 
-  const vKey = script ? `${script.__id}|${language}|${narrVoice}|${JSON.stringify(script.scenes.map(sceneItems))}|${JSON.stringify(profiles)}` : "";
+  const vKey = script ? `${script.__id}|${language}|${narrVoice}|${JSON.stringify(script.scenes.map(sceneItems))}|${JSON.stringify(profiles, (k, v) => (k === "aiImage" || k === "refImage" ? undefined : v))}` : "";
   const vd = voiceData && voiceData.forKey === vKey ? voiceData : null;
   const currentPlan = (data) => buildPlan(script, { mode, language, aspect, handle, style: style === "picture" && !picImgs ? "cartoon" : style, voices: data?.voices, cast: data?.cast || fallbackCast(), pictures: picImgs, subtitles: subs });
   const plan = script ? currentPlan(vd) : null;
@@ -279,6 +289,9 @@ export default function Home() {
     const look = STYLES["3d"].text;
     try {
       let ref = urls.find(Boolean) ? await shrinkDataUrl(urls.find(Boolean), 500) : null;
+      // saved 3D characters keep the exact same face in every scene
+      const castRefs = await Promise.all(Object.values(script.profiles || {}).filter((c) => c.aiImage).slice(0, 3).map((c) => shrinkDataUrl(c.aiImage, 384)));
+      const castNames = Object.values(script.profiles || {}).filter((c) => c.aiImage).slice(0, 3).map((c) => c.name);
       for (let i = 0; i < script.scenes.length; i++) {
         if (urls[i]) continue;
         setPicProgress(`${i + 1}/${script.scenes.length}`);
@@ -292,11 +305,12 @@ export default function Home() {
           sc.video_prompt || sc.setting,
           cast && `Characters: ${cast}`,
           MOOD_WORDS[mood] && `the speaking character looks ${MOOD_WORDS[mood]}`,
-          ref && "keep the exact same characters, faces, clothes and art style as image 0",
+          castRefs.length ? `the characters must look exactly like the reference images (${castNames.map((n, k) => `image ${k} is ${n}`).join(", ")})` : ref && "keep the exact same characters, faces, clothes and art style as image 0",
+          "appealing attractive character design, beautiful lighting, high detail",
           aspect === "9:16" ? "vertical composition, characters in the upper two-thirds" : "wide composition",
           look, "no text, no letters, no subtitles, no watermark",
         ].filter(Boolean).join(". ");
-        const r = await fetch("/api/image", { method: "POST", headers, body: JSON.stringify({ prompt, width, height, refs: ref ? [ref] : [] }) });
+        const r = await fetch("/api/image", { method: "POST", headers, body: JSON.stringify({ prompt, width, height, refs: castRefs.length ? castRefs : ref ? [ref] : [] }) });
         const j = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(j.error || "Picture failed. Please try again.");
         urls[i] = j.image;
@@ -704,7 +718,7 @@ export default function Home() {
 
           {page === "design" && <DesignStudio cfg={cfg} chars={chars} headers={headers} handle={handle} onManageChars={() => setPage("characters")} />}
           {page === "autopilot" && <Autopilot cfg={cfg} chars={chars} headers={headers} handle={handle} narrator={narrVoice} onSaveProject={(s, meta) => setLibrary((old) => [{ id: s.__id, at: new Date().toISOString(), name: s.title, ...meta, script: s, clips: {} }, ...old].slice(0, 60))} />}
-          {page === "characters" && <CharacterStudio chars={chars} setChars={setChars} />}
+          {page === "characters" && <CharacterStudio chars={chars} setChars={setChars} cfg={cfg} />}
           {page === "publish" && <Publish cfg={cfg} script={script} lastExport={lastExport} />}
 
           {page === "library" && (

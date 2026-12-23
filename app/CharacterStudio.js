@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { drawActor, profileToActor } from "../lib/cartoon";
 import { generateVariations } from "../lib/chargen";
 import { PRODUCE } from "../lib/produce";
+import { STYLES } from "../lib/imageprompt";
 
 export const OUTFITS = ["#5f9e6e", "#9cc79a", "#4f7cb3", "#2f4468", "#c0504d", "#7a2f3a", "#8d9196", "#ecebe6", "#2b2b2e", "#8a5a3c", "#e08fa8", "#e6c25a", "#7d5ba6", "#3f9a96"];
 export const SKINS = ["#f0c39c", "#e8b48a", "#d9a074", "#c98d62", "#a8724a"];
@@ -13,6 +14,10 @@ export const STARTER_CHARACTERS = [
   { id: "c1", name: "Ammi", gender: "female", age: "adult", outfit: "#9cc79a", skin: "#e8b48a", hijab: true, scarf: "#f3f1ea", beard: false, glasses: false, personality: "Strict but loving, sharp one-liners", voice: "auto" },
   { id: "c2", name: "Abbu", gender: "male", age: "elder", outfit: "#ecebe6", skin: "#d9a074", hijab: false, beard: true, glasses: true, personality: "Calm, wise, secretly funny", voice: "auto" },
   { id: "c3", name: "Ali", gender: "male", age: "adult", outfit: "#8d9196", skin: "#e8b48a", hijab: false, beard: false, glasses: false, personality: "Lazy, always has an excuse", voice: "auto" },
+  { id: "c5", name: "Dadi", gender: "female", age: "elder", outfit: "#ecebe6", skin: "#d9a074", hijab: true, scarf: "#f3f1ea", beard: false, glasses: true, personality: "Sweet but savage, has a taunt for everyone", voice: "auto", description: "a sweet Pakistani grandmother about 70 with round glasses, white dupatta and a mischievous smile" },
+  { id: "c6", name: "Phuppo", gender: "female", age: "adult", outfit: "#7d5ba6", skin: "#e8b48a", hijab: false, beard: false, glasses: false, personality: "Dramatic, nosy, the family's breaking-news channel", voice: "auto", hairStyle: "bun", description: "a glamorous Pakistani aunty about 45 in a purple embroidered suit, gold earrings, raised eyebrow, dramatic expression" },
+  { id: "c7", name: "Bilal", gender: "male", age: "adult", outfit: "#2f4468", skin: "#d9a074", hijab: false, beard: true, glasses: false, personality: "Over-confident university student, always broke", voice: "auto", hairStyle: "short", description: "a handsome Pakistani university student about 22, trimmed beard, navy hoodie, confident grin" },
+  { id: "c8", name: "Zara", gender: "female", age: "adult", outfit: "#3f9a96", skin: "#f0c39c", hijab: false, beard: false, glasses: false, personality: "Smart, sarcastic, gets the last word", voice: "auto", hairStyle: "long", description: "a pretty Pakistani young woman about 24 with long dark hair, teal kurta, sarcastic smile" },
   { id: "c4", name: "Sara", gender: "female", age: "child", outfit: "#e08fa8", skin: "#f0c39c", hijab: false, beard: false, glasses: false, personality: "Brave, honest, says what everyone thinks", voice: "auto" },
 ];
 
@@ -20,7 +25,8 @@ const COLOR_NAMES = { "#5f9e6e": "green", "#9cc79a": "light-green", "#4f7cb3": "
 
 const SPECIES_LABEL = { cat: "cat", dog: "dog", panda: "panda", rabbit: "rabbit", bear: "bear", fox: "fox", ...Object.fromEntries(Object.entries(PRODUCE).map(([k, v]) => [k, v.label.toLowerCase()])) };
 export function describe(c) {
-  const style = c.style || "2D cartoon";
+  if (c.description) return `3D animated character, ${c.description}`;
+  const style = c.aiImage ? "3D animated" : c.style || "2D cartoon";
   if (c.species && c.species !== "human") {
     if (PRODUCE[c.species]) {
       const p = [`3D cartoon talking ${SPECIES_LABEL[c.species]} (${PRODUCE[c.species].ur}) with a cute face, big eyes, tiny arms and legs`, c.gender === "female" ? "female" : "male", c.age === "child" ? "small" : c.age === "elder" ? "old" : "adult"];
@@ -52,7 +58,7 @@ export const toActor = profileToActor;
 export function Portrait({ c, size = 140, talking = false }) {
   const ref = useRef(null);
   useEffect(() => {
-    const cv = ref.current; if (!cv) return;
+    const cv = ref.current; if (!cv || c.aiImage) return;
     const ctx = cv.getContext("2d");
     let raf = 0; const t0 = performance.now();
     const draw = () => {
@@ -66,6 +72,7 @@ export function Portrait({ c, size = 140, talking = false }) {
     draw();
     return () => cancelAnimationFrame(raf);
   }, [c, talking]);
+  if (c.aiImage) return <img src={c.aiImage} alt={c.name || ""} style={{ width: size, height: size, borderRadius: 8, display: "block", objectFit: "cover" }} />;
   return <canvas ref={ref} width={300} height={300} style={{ width: size, height: size, borderRadius: 8, display: "block" }} />;
 }
 
@@ -80,7 +87,7 @@ function Swatches({ list, value, onChange }) {
   );
 }
 
-const EXAMPLES = ["Dramatic tomato aunty", "Lazy aloo uncle with mustache", "Strict karela teacher with glasses", "Chaunsa mango girl", "Gossiping chai cup", "Funny little boy with spiky hair", "Cute panda in a red kameez", "Cartoon grandmother with glasses"];
+const EXAMPLES = ["Glamorous tomato begum with gold jewellery", "Lazy aloo uncle with a big mustache", "Strict karela principal with glasses", "Sweet Chaunsa mango girl", "Gossiping chai cup aunty", "Handsome university student with a beard", "Stylish young woman in a teal kurta", "Savage dadi with round glasses", "Rishta aunty with a big handbag", "Proud Lahori pehlwan uncle", "Cute 6-year-old boy with chubby cheeks", "Tired office guy with a laptop bag", "Cricket-crazy teenage boy", "Doctor baji in a white coat", "Cool rickshaw driver with sunglasses", "Chubby panda in a red kameez", "Clever cat in a tiny waistcoat", "Grumpy pressure cooker uncle", "Drama queen samosa", "Brave little girl with two ponytails"];
 const HAIR_COLORS = ["#1f1a17", "#3b2a20", "#6b4a33", "#a0522d", "#cfcfcf"];
 const FURS = ["#f7f5ef", "#e8a25c", "#c98d62", "#8a5a3c", "#8d9196", "#2b2b2e", "#e0884a"];
 
@@ -100,7 +107,27 @@ async function shrink(file) {
   return c.toDataURL("image/jpeg", 0.82);
 }
 
-export default function CharacterStudio({ chars, setChars }) {
+async function shrinkUrl(url, sz = 384) {
+  const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+  const c = document.createElement("canvas"); const sc = sz / Math.max(img.width, img.height);
+  c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+  c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.86);
+}
+
+const PORTRAIT_STYLE = "appealing, attractive, charming character design like a modern Pixar or Disney animated film, big expressive eyes, clean beautiful face, upper body portrait facing the camera, friendly expression, soft pastel gradient background";
+export async function paintCharacter(c, text, seed) {
+  const prompt = [text || describe({ ...c, style: "3D animated", aiImage: "x" }), c.personality && `personality: ${c.personality}`, PORTRAIT_STYLE, STYLES["3d"].text, "no text, no watermark"].filter(Boolean).join(", ");
+  const r = await fetch("/api/image", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, width: 768, height: 768, seed }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || "Picture failed. Please try again.");
+  return shrinkUrl(j.image);
+}
+
+export default function CharacterStudio({ chars, setChars, cfg }) {
+  const aiOn = !!cfg?.images;
+  const [busy, setBusy] = useState("");
+  const [msg, setMsg] = useState("");
   const [editId, setEditId] = useState(null);
   const blank = { id: "", name: "", species: "human", gender: "male", age: "adult", outfit: "#4f7cb3", skin: "#e8b48a", clothes: true, hijab: false, scarf: "#f3f1ea", beard: false, mustache: false, glasses: false, hairStyle: "side", hairColor: "#1f1a17", face: "round", eyes: "round", smile: "small", personality: "", voice: "auto", style: "2D cartoon", refImage: null, description: "" };
   const [draft, setDraft] = useState(blank);
@@ -111,7 +138,35 @@ export default function CharacterStudio({ chars, setChars }) {
 
   function edit(c) { setEditId(c.id); setDraft({ ...blank, ...c }); }
   function startNew(from) { setEditId("new"); setDraft({ ...blank, ...(from || {}), id: "" }); }
-  function generate() { if (desc.trim()) setVars(generateVariations(desc, 4, Date.now())); }
+  async function generate(text = desc) {
+    if (!text.trim() || busy) return;
+    const base = generateVariations(text, 4, Date.now());
+    if (!aiOn) { setVars(base); return; }
+    setMsg(""); setBusy("gen"); setVars([]);
+    const seed0 = Math.floor(Math.random() * 1e9);
+    const extra = ["", "slightly different outfit", "different hairstyle", "different colour scheme"];
+    for (let i = 0; i < 4; i++) {
+      try {
+        const aiImage = await paintCharacter(base[i], [text, extra[i]].filter(Boolean).join(", "), seed0 + i);
+        setVars((v) => [...v, { ...base[i], aiImage, description: text }]);
+      } catch (e) { setMsg(String(e.message || e)); break; }
+    }
+    setBusy("");
+  }
+  async function paintDraft() {
+    setBusy("draft"); setMsg("");
+    try { const aiImage = await paintCharacter(draft, draft.description || "", Math.floor(Math.random() * 1e9)); setDraft((d) => ({ ...d, aiImage })); }
+    catch (e) { setMsg(String(e.message || e)); }
+    setBusy("");
+  }
+  async function paintAll() {
+    setBusy("all"); setMsg("");
+    for (const c of chars.filter((x) => !x.aiImage)) {
+      try { const aiImage = await paintCharacter(c, c.description || "", Math.floor(Math.random() * 1e9)); setChars((old) => old.map((x) => (x.id === c.id ? { ...x, aiImage } : x))); }
+      catch (e) { setMsg(String(e.message || e)); break; }
+    }
+    setBusy("");
+  }
   function save() {
     if (!draft.name.trim()) return;
     const c = { ...draft, name: draft.name.trim(), id: draft.id || `c${Date.now()}` };
@@ -128,14 +183,15 @@ export default function CharacterStudio({ chars, setChars }) {
       </div>
 
       <section className="panel" style={{ marginBottom: 20 }}>
-        <div className="ph"><h2>Character generator</h2><span style={{ fontSize: 12, color: "var(--faint)" }}>Free demo renderer · AI image generation later</span></div>
+        <div className="ph"><h2>Character generator</h2><span style={{ fontSize: 12, color: "var(--faint)" }}>{aiOn ? "3D AI characters" : "Quick cartoon sketches"}</span></div>
         <div className="pb">
           <div className="row" style={{ alignItems: "stretch" }}>
             <input style={{ flex: 1, minWidth: 220 }} value={desc} onChange={(e) => setDesc(e.target.value)} onKeyDown={(e) => e.key === "Enter" && generate()} placeholder="Describe a character, e.g. cute panda in a red kameez" />
-            <button className="btn primary" onClick={generate} disabled={!desc.trim()}>Generate 4 options</button>
-            {vars.length > 0 && <button className="btn" onClick={generate}>Regenerate</button>}
+            <button className="btn primary" onClick={() => generate()} disabled={!desc.trim() || !!busy}>{busy === "gen" ? `Creating ${vars.length + 1}/4…` : "Generate 4 options"}</button>
+            {vars.length > 0 && !busy && <button className="btn" onClick={() => generate()}>Regenerate</button>}
           </div>
-          <div className="chips">{EXAMPLES.map((x) => <button key={x} className="chip" onClick={() => { setDesc(x); setVars(generateVariations(x, 4, Date.now())); }}>{x}</button>)}</div>
+          <div className="chips">{EXAMPLES.map((x) => <button key={x} className="chip" disabled={!!busy} onClick={() => { setDesc(x); generate(x); }}>{x}</button>)}</div>
+          {msg && <div className="note err" style={{ marginTop: 10 }}>{msg}</div>}
           {vars.length > 0 && (
             <div className="vars">
               {vars.map((v, i) => (
@@ -154,7 +210,10 @@ export default function CharacterStudio({ chars, setChars }) {
 
       <div className="work" style={{ gridTemplateColumns: editId ? "1fr 400px" : "1fr" }}>
         <div>
-          <h3 className="sec">Character library ({chars.length})</h3>
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+            <h3 className="sec">Character library ({chars.length})</h3>
+            {aiOn && chars.some((c) => !c.aiImage) && <button className="btn" disabled={!!busy} onClick={paintAll}>{busy === "all" ? "Painting…" : "Turn all into 3D"}</button>}
+          </div>
           <div className="lib">
             {chars.map((c) => (
               <div className="panel" key={c.id} onClick={() => edit(c)} style={{ display: "flex", gap: 14, alignItems: "center", borderColor: editId === c.id ? "var(--faint)" : undefined }}>
@@ -176,6 +235,16 @@ export default function CharacterStudio({ chars, setChars }) {
               <div style={{ display: "flex", justifyContent: "center", gap: 10, marginBottom: 8 }}>
                 <Portrait c={draft} size={170} talking />
               </div>
+              {aiOn && (
+                <>
+                  <label className="f">Describe the look (for 3D)</label>
+                  <textarea value={draft.description || ""} onChange={(e) => set("description", e.target.value)} placeholder="e.g. a stylish Pakistani aunty about 45 in a purple suit with gold earrings" style={{ minHeight: 60 }} />
+                  <div className="row" style={{ marginTop: 8 }}>
+                    <button className="btn primary" disabled={!!busy} onClick={paintDraft}>{busy === "draft" ? "Painting…" : draft.aiImage ? "Paint again" : "Make 3D with AI"}</button>
+                    {draft.aiImage && <button className="btn" onClick={() => set("aiImage", null)}>Use cartoon instead</button>}
+                  </div>
+                </>
+              )}
               <label className="f">Name</label>
               <input value={draft.name} onChange={(e) => set("name", e.target.value)} placeholder="e.g. Nana Jaan" />
               <label className="f">Type</label>
