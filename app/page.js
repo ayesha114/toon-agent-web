@@ -5,6 +5,8 @@ import { prepareVoices, sceneItems } from "../lib/voices";
 import { demoScript } from "../lib/demo";
 import { characterFromLook } from "../lib/chargen";
 import Publish from "./Publish";
+import DesignStudio from "./DesignStudio";
+import Autopilot from "./Autopilot";
 import CharacterStudio, { STARTER_CHARACTERS, describe, Portrait } from "./CharacterStudio";
 
 const MODES = [["funny", "Funny"], ["informative", "Informative"], ["emotional", "Emotional"]];
@@ -329,7 +331,7 @@ export default function Home() {
     );
   }
 
-  const NAV = [["create", "Create"], ["characters", "Characters"], ["publish", "Publish"], ["library", "Library"], ["settings", "Settings"]];
+  const NAV = [["create", "Video"], ["design", "Design"], ["autopilot", "Autopilot"], ["characters", "Characters"], ["publish", "Publish"], ["library", "Library"], ["settings", "Settings"]];
   const scriptOk = cfg?.script && cfg.script !== "demo";
   const busyMedia = !!exporting || voiceState === "loading";
 
@@ -583,6 +585,8 @@ export default function Home() {
             </div>
           )}
 
+          {page === "design" && <DesignStudio chars={chars} headers={headers} handle={handle} onManageChars={() => setPage("characters")} />}
+          {page === "autopilot" && <Autopilot cfg={cfg} chars={chars} headers={headers} handle={handle} narrator={narrVoice} onSaveProject={(s, meta) => setLibrary((old) => [{ id: s.__id, at: new Date().toISOString(), name: s.title, ...meta, script: s, clips: {} }, ...old].slice(0, 60))} />}
           {page === "characters" && <CharacterStudio chars={chars} setChars={setChars} />}
           {page === "publish" && <Publish cfg={cfg} script={script} lastExport={lastExport} />}
 
