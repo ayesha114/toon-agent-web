@@ -333,105 +333,122 @@ export default function Home() {
   const scriptOk = cfg?.script && cfg.script !== "demo";
   const busyMedia = !!exporting || voiceState === "loading";
 
+  const TEMPLATES = [
+    { mode: "funny", t: "Ammi finds my online shopping parcel", d: "Desi family comedy" },
+    { mode: "funny", t: "Load shedding in a cricket final", d: "Relatable humour" },
+    { mode: "informative", t: "3 money habits for students", d: "Quick tips" },
+    { mode: "informative", t: "Spot a fake WhatsApp message", d: "Explainer" },
+    { mode: "emotional", t: "A father's old bicycle", d: "Heart-touching story" },
+    { mode: "emotional", t: "Rickshaw driver returns a wallet", d: "Kindness story" },
+  ];
+  const MODE_ICON = { funny: "😄", informative: "💡", emotional: "❤️" };
+
   return (
-    <div className="app">
-      <aside className="side">
-        <div className="brand"><span className="mark" />Toon Agent</div>
-        {NAV.map(([k, l]) => (
-          <button key={k} className={page === k ? "on" : ""} onClick={() => setPage(k)}>
-            {l}{k === "library" && <span className="count">{library.length}</span>}{k === "characters" && <span className="count">{chars.length}</span>}
-          </button>
-        ))}
-        <div className="foot">
-          <div style={{ color: "var(--muted)", fontWeight: 500, marginBottom: 4 }}>Modes</div>
-          <div><span className="dot ok" />Free demo: on</div>
-          <div><span className={`dot ${cfg?.video ? "ok" : "warn"}`} />AI video: {cfg?.video ? "on" : "premium"}</div>
+    <div className="shell">
+      <header className="topbar">
+        <div className="topin">
+          <button className="logo" onClick={() => { setPage("create"); }}><span className="mark" />Toon Agent</button>
+          <nav className="tnav">
+            {NAV.map(([k, l]) => (
+              <button key={k} className={page === k ? "on" : ""} onClick={() => setPage(k)}>{l}</button>
+            ))}
+          </nav>
+          <div className="tright">
+            <span className="pillx"><span className="dot ok" />Free demo</span>
+            <button className="btn primary sm" onClick={() => { stopPlay(); setScript(null); setPage("create"); }}>New video</button>
+          </div>
         </div>
-      </aside>
+      </header>
 
-      <div>
-        <div className="mtop">{NAV.map(([k, l]) => <button key={k} className={page === k ? "on" : ""} onClick={() => setPage(k)}>{l}</button>)}</div>
-        <main className="main">
-          {page === "create" && (
-            <>
-              <div className="head">
-                <div><h1>Create</h1><p>Brief → storyboard → preview video → export. Free demo mode works with no paid services.</p></div>
+      <main className="main">
+          {page === "create" && !script && (
+            <div className="hero">
+              <h1 className="h-title">What video do you want to make?</h1>
+              <p className="h-sub">Describe an idea. The agent writes the story, draws the storyboard and makes a preview video in Urdu, English or Punjabi.</p>
+              <div className="composer">
+                <textarea value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="e.g. Ammi finds out I ordered shoes online…" onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) runAgent(); }} />
+                <div className="ctools">
+                  <label className="sel"><span>Type</span><select value={mode} onChange={(e) => setMode(e.target.value)}>{MODES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+                  <label className="sel"><span>Language</span><select value={language} onChange={(e) => setLanguage(e.target.value)}>{LANGS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></label>
+                  <label className="sel"><span>Format</span><select value={aspect} onChange={(e) => setAspect(e.target.value)}>{FORMATS.map(([k]) => <option key={k} value={k}>{k === "9:16" ? "9:16 Vertical" : k === "1:1" ? "1:1 Square" : "16:9 Wide"}</option>)}</select></label>
+                  <label className="sel"><span>Scenes</span><select value={scenes} onChange={(e) => setScenes(Number(e.target.value))}>{[2, 3, 4, 6].map((n) => <option key={n} value={n}>{n}</option>)}</select></label>
+                  <label className="sel"><span>Narrator</span><select value={narration ? "on" : "off"} onChange={(e) => setNarration(e.target.value === "on")}><option value="on">On</option><option value="off">Off</option></select></label>
+                  <button className="btn primary gen" disabled={busy} onClick={runAgent}>{busy ? <><span className="spin dark" /> Generating…</> : "Generate"}</button>
+                </div>
               </div>
-              <div className="work">
-                <section className="panel">
-                  <div className="ph"><h2>Brief</h2></div>
-                  <div className="pb">
-                    <label className="f">Content type</label>
-                    <div className="seg">{MODES.map(([k, l]) => <button key={k} className={mode === k ? "on" : ""} onClick={() => setMode(k)}>{l}</button>)}</div>
-                    <label className="f">Language</label>
-                    <div className="seg">{LANGS.map(([k, l]) => <button key={k} className={language === k ? "on" : ""} onClick={() => setLanguage(k)}>{l}</button>)}</div>
-                    <label className="f">Cast <span style={{ color: "var(--faint)" }}>{castIds.length ? `(${castIds.length} selected)` : "(none: agent creates new characters)"}</span></label>
-                    <div className="castpick">
-                      {chars.map((c) => {
-                        const on = castIds.includes(c.id);
-                        return (
-                          <button key={c.id} className={on ? "on" : ""} onClick={() => setCastIds((ids) => (on ? ids.filter((x) => x !== c.id) : ids.length < 4 ? [...ids, c.id] : ids))} title={describe(c)}>
-                            <Portrait c={c} size={44} />
-                            <span>{c.name}</span>
-                          </button>
-                        );
-                      })}
-                      <button className="add" onClick={() => setPage("characters")}>+<span>New</span></button>
-                    </div>
-                    <label className="f">Idea <span style={{ color: "var(--faint)" }}>(optional)</span></label>
-                    <textarea value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Leave empty and the agent picks one" />
-                    {cfg && cfg.script === "demo" && (
-                      <div className="note" style={{ marginTop: 8, marginBottom: 0, color: "var(--warn)" }}>
-                        Example mode: the agent shows ready-made example stories.
-                      </div>
-                    )}
-                    <div className="chips">{IDEAS[mode].map((i) => <button key={i} className="chip" onClick={() => setTopic(i)}>{i}</button>)}</div>
-                    <label className="f">Scenes</label>
-                    <div className="seg">{[2, 3, 4, 6].map((n) => <button key={n} className={scenes === n ? "on" : ""} onClick={() => setScenes(n)}>{n}</button>)}</div>
-                    <label className="f">Format</label>
-                    <div className="seg">{FORMATS.map(([k, l]) => <button key={k} className={aspect === k ? "on" : ""} onClick={() => setAspect(k)}>{l}</button>)}</div>
-                    <label className="f">Narrator</label>
-                    <div className="seg">
-                      <button className={narration ? "on" : ""} onClick={() => setNarration(true)}>On</button>
-                      <button className={!narration ? "on" : ""} onClick={() => setNarration(false)}>Dialogue only</button>
-                    </div>
-                    <button className="btn primary block" disabled={busy} onClick={runAgent}>{busy ? <><span className="spin" /> Writing storyboard…</> : "Run agent"}</button>
-                    {err && <div className="note err" style={{ marginTop: 12, marginBottom: 0 }}>{err}</div>}
+              {err && <div className="note err" style={{ marginTop: 12 }}>{err}</div>}
+              {busy && <p className="h-wait">Writing the story, scenes and dialogue. This takes 10–30 seconds…</p>}
+
+              <div className="castrow">
+                <div className="sechead"><h3>Characters <span>optional</span></h3><button className="link" onClick={() => setPage("characters")}>Manage →</button></div>
+                <div className="castpick">
+                  {chars.map((c) => {
+                    const on = castIds.includes(c.id);
+                    return (
+                      <button key={c.id} className={on ? "on" : ""} onClick={() => setCastIds((ids) => (on ? ids.filter((x) => x !== c.id) : ids.length < 4 ? [...ids, c.id] : ids))} title={describe(c)}>
+                        <Portrait c={c} size={52} />
+                        <span>{c.name}</span>
+                      </button>
+                    );
+                  })}
+                  <button className="add" onClick={() => setPage("characters")}><b>+</b><span>New</span></button>
+                </div>
+                <p className="hint">{castIds.length ? `${castIds.length} selected. The story will use them.` : "None selected. The agent creates new characters for this story."}</p>
+              </div>
+
+              <div className="sechead" style={{ marginTop: 36 }}><h3>Start from an idea</h3></div>
+              <div className="tgrid">
+                {TEMPLATES.map((x) => (
+                  <button key={x.t} className={`tcard m-${x.mode}`} onClick={() => { setMode(x.mode); setTopic(x.t); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
+                    <span className="ticon">{MODE_ICON[x.mode]}</span>
+                    <b>{x.t}</b>
+                    <span>{x.d}</span>
+                  </button>
+                ))}
+              </div>
+
+              {(library.length > 0 || SAMPLE_PROJECTS.length > 0) && (
+                <>
+                  <div className="sechead" style={{ marginTop: 36 }}><h3>Recent projects</h3><button className="link" onClick={() => setPage("library")}>View all →</button></div>
+                  <div className="rgrid">
+                    {[...library.slice(0, 3), ...SAMPLE_PROJECTS].slice(0, 4).map((it) => (
+                      <button key={it.id} className="rcard" onClick={() => openProject(it)}>
+                        <span className="rtags"><span className="tag">{it.sample ? "sample" : it.mode}</span><span className="tag">{it.language}</span></span>
+                        <b>{it.name || it.script.title}</b>
+                        <span>{it.script.hook}</span>
+                      </button>
+                    ))}
                   </div>
-                </section>
+                </>
+              )}
+            </div>
+          )}
 
-                <section className="panel">
-                  <div className="ph">
-                    <div className="modes">
-                      <button className={studio === "demo" ? "on" : ""} onClick={() => setStudio("demo")}>Free demo mode</button>
-                      <button className={studio === "ai" ? "on" : ""} onClick={() => { stopPlay(); setStudio("ai"); }}>AI video mode {!cfg?.video && <span className="lockb">premium</span>}</button>
-                    </div>
-                    {script && <button className="btn" onClick={downloadScript}>Download script</button>}
+          {page === "create" && script && (
+            <div className="ws">
+              <div className="wshead">
+                <div className="wstitle">
+                  <button className="link" onClick={() => { stopPlay(); setScript(null); }}>← New video</button>
+                  <h1>{script.title}</h1>
+                  <p>{script.hook}</p>
+                  <div className="rtags" style={{ marginTop: 8 }}>
+                    <span className="tag">{mode}</span><span className="tag">{language}</span><span className="tag">{aspect}</span><span className="tag">{script.scenes.length} scenes</span>
+                    {source === "demo" && <span className="tag">example story</span>}
                   </div>
-                  {studio === "demo" && script && (
-                    <div className="subtabs">
-                      {[["storyboard", "Storyboard"], ["preview", "Preview video"], ["captions", "Captions"]].map(([k, l]) => (
-                        <button key={k} className={view === k ? "on" : ""} onClick={() => setView(k)}>{l}</button>
-                      ))}
-                    </div>
-                  )}
-                  <div className="pb">
-                    {!script && !busy && (
-                      <div className="empty"><b>No project open</b>Fill in the brief and run the agent, or open a sample project from the Library.
-                        <div style={{ marginTop: 16 }}><button className="btn" onClick={() => setPage("library")}>Open samples</button></div>
-                      </div>
-                    )}
-                    {busy && <div className="empty"><span className="spin" /><br /><br />Picking the strongest idea, writing scenes, dialogue and camera directions…</div>}
-
-                    {script && (
-                      <div style={{ marginBottom: 16 }}>
-                        {source === "demo" && <div className="note">Example story</div>}
-                        <p className="stitle">{script.title}</p>
-                        <p className="shook">{script.hook}</p>
-                      </div>
-                    )}
-
-                    {script && studio === "demo" && view === "storyboard" && script.autoCast && (
+                </div>
+                <div className="row">
+                  <button className="btn" onClick={downloadScript}>Download script</button>
+                  <button className="btn primary" onClick={() => { setStudio("demo"); setView("preview"); }}>Preview & export</button>
+                </div>
+              </div>
+              <div className="wstabs">
+                {[["storyboard", "Storyboard"], ["preview", "Preview video"], ["captions", "Captions"]].map(([k, l]) => (
+                  <button key={k} className={studio === "demo" && view === k ? "on" : ""} onClick={() => { setStudio("demo"); setView(k); }}>{l}</button>
+                ))}
+                <button className={studio === "ai" ? "on" : ""} onClick={() => { stopPlay(); setStudio("ai"); }}>AI video <span className="lockb">premium</span></button>
+              </div>
+              <div className="wsbody">
+{script && studio === "demo" && view === "storyboard" && script.autoCast && (
                       <div className="newcast">
                         <div>
                           <b>New characters for this story</b>
@@ -562,10 +579,8 @@ export default function Home() {
                         })}
                       </>
                     )}
-                  </div>
-                </section>
               </div>
-            </>
+            </div>
           )}
 
           {page === "characters" && <CharacterStudio chars={chars} setChars={setChars} />}
@@ -646,8 +661,7 @@ export default function Home() {
               </div>
             </>
           )}
-        </main>
-      </div>
+      </main>
     </div>
   );
 }
