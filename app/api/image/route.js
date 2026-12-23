@@ -55,7 +55,6 @@ export async function POST(req) {
     f.append("prompt", prompt);
     f.append("width", String(width));
     f.append("height", String(height));
-    f.append("seed", String(seed));
     refs.forEach((blob, i) => f.append(`input_image_${i}`, blob, `ref${i}.png`));
     return f;
   };
@@ -66,7 +65,7 @@ export async function POST(req) {
   }
   if (refs.length) return Response.json({ error: explain(lastErr) }, { status: 502 });
   try {
-    const image = await run(SCHNELL, { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, steps: 8, seed }) });
+    const image = await run(SCHNELL, { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ prompt, steps: 8 }) });
     return Response.json({ image, seed, model: "flux-1-schnell" });
   } catch (e2) {
     console.error("[image] schnell", String(e2.message || e2).slice(0, 200), lastErr && String(lastErr.message));
