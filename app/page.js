@@ -452,7 +452,7 @@ export default function Home() {
       <main className="main">
           {page === "create" && !script && (
             <div className="hero">
-              <h1 className="h-title">What video do you want to make?</h1>
+              <h1 className="h-title">What <span className="grad">video</span> do you want to make?</h1>
               <p className="h-sub">Describe an idea. The agent writes the story, draws the storyboard and makes a preview video in Urdu, English or Punjabi.</p>
               <div className="composer">
                 <textarea value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="e.g. Ammi finds out I ordered shoes online…" onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) runAgent(); }} />

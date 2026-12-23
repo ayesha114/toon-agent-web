@@ -64,6 +64,7 @@ export async function POST(req) {
     }
     return Response.json({ source: "demo", script: castDemo(demoScript(opts), opts.cast) });
   } catch (e) {
-    return Response.json({ error: String(e.message || e) }, { status: 500 });
+    console.error("[script]", String(e.message || e).slice(0, 300));
+    return Response.json({ error: "The story writer is busy right now. Please press Generate again in a moment." }, { status: 503 });
   }
 }
