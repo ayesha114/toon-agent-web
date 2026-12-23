@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { SIZES, THEMES, EXPRESSIONS, MOTIONS, TEMPLATES, FILTERS, drawDesign, designSize, designPng, designGif, drawSticker, stickerWebp, trayPng, makeZip, cutOut, loadImage, fileToDataUrl, shrinkDataUrl } from "../lib/design";
+import { SIZES, THEMES, EXPRESSIONS, MOTIONS, TEMPLATES, FILTERS, STICKER_MOTIONS, drawDesign, designSize, designPng, designGif, drawSticker, stickerWebp, trayPng, makeZip, cutOut, loadImage, fileToDataUrl, shrinkDataUrl, animatedStickerWebp, animatedStickerGif } from "../lib/design";
 import { STYLES, SCENES, SUBJECT_IDEAS, buildImagePrompt, photoToCartoonPrompt } from "../lib/imageprompt";
 import { Portrait } from "./CharacterStudio";
 import { loadFonts } from "../lib/animatic";
@@ -42,13 +42,21 @@ function DesignCanvas({ d, animate }) {
   return <canvas ref={ref} className="dcanvas" style={{ aspectRatio: `${W}/${H}` }} />;
 }
 
-function StickerCanvas({ st, size = 160 }) {
+function StickerCanvas({ st, size = 160, animate = false }) {
   const ref = useRef(null);
   useEffect(() => {
     const c = ref.current; if (!c) return;
     c.width = 512; c.height = 512;
-    loadFonts().then(() => drawSticker(c.getContext("2d"), st, 512));
-  }, [st]);
+    let raf = 0, cancel = false;
+    loadFonts().then(() => {
+      if (cancel) return;
+      if (!animate) return drawSticker(c.getContext("2d"), st, 512);
+      const t0 = performance.now();
+      const loop = () => { drawSticker(c.getContext("2d"), { ...st, t: (((performance.now() - t0) / 1000) % 2) / 2 }, 512); raf = requestAnimationFrame(loop); };
+      loop();
+    });
+    return () => { cancel = true; cancelAnimationFrame(raf); };
+  }, [st, animate]);
   return <canvas ref={ref} style={{ width: size, height: size }} />;
 }
 
@@ -75,7 +83,7 @@ export default function DesignStudio({ cfg, chars, headers, handle, onManageChar
   const [photo, setPhoto] = useState(null); // uploaded photo data URL
   const [picImg, setPicImg] = useState(null); // loaded image for the canvas
 
-  const [d, setD] = useState({ template: "bottom", size: "square", theme: "sunset", filter: "none", accent: "#f5a524", focusY: 0.45, headline: "جب ٹماٹر کی قیمت بڑھ جائے", sub: "Tag the sabzi lover", expr: "shocked", motion: "zoom", charIds: chars.slice(0, 2).map((c) => c.id) });
+  const [d, setD] = useState({ template: "bottom", size: "square", theme: "sunset", filter: "none", accent: "#f5a524", focusY: 0.45, headline: "جب ٹماٹر کی قیمت بڑھ جائے", sub: "Tag the sabzi lover", expr: "auto", motion: "zoom", charIds: chars.slice(0, 2).map((c) => c.id) });
   const set = (k, v) => setD((o) => ({ ...o, [k]: v }));
 
   // sticker state
@@ -84,11 +92,14 @@ export default function DesignStudio({ cfg, chars, headers, handle, onManageChar
   const [stImg, setStImg] = useState(null); // cut-out canvas
   const [stSubject, setStSubject] = useState("a cute mango character");
   const [stickers, setStickers] = useState([
-    { text: "واہ کیا بات ہے", roman: "Wah kya baat hai", expr: "happy" },
-    { text: "ہاہاہا", roman: "Hahaha", expr: "laugh" },
-    { text: "کیا؟؟", roman: "Kya??", expr: "shocked" },
-    { text: "چائے پی لیں؟", roman: "Chai pee lein?", expr: "happy" },
+    { text: "واہ کیا بات ہے", roman: "Wah kya baat hai", expr: "auto" },
+    { text: "ہاہاہا", roman: "Hahaha", expr: "auto" },
+    { text: "کیا؟؟", roman: "Kya??", expr: "auto" },
+    { text: "بس کر دو", roman: "Bas kar do", expr: "auto" },
+    { text: "سو رہا ہوں", roman: "So raha hoon", expr: "auto" },
+    { text: "جزاک اللہ", roman: "JazakAllah", expr: "auto" },
   ]);
+  const [stMotion, setStMotion] = useState("bounce");
   const [gifP, setGifP] = useState(null);
 
   const current = source === "ai" ? picked : source === "photo" ? photo : null;
@@ -101,7 +112,7 @@ export default function DesignStudio({ cfg, chars, headers, handle, onManageChar
 
   const design = { ...d, handle, photo: source === "drawn" ? null : picImg, chars: source === "drawn" ? d.charIds.map((id) => chars.find((c) => c.id === id)).filter(Boolean) : [] };
   const stCharObj = chars.find((c) => c.id === stChar) || chars[0];
-  const stView = (s) => ({ char: stCharObj, img: stSource === "drawn" ? null : stImg, expr: s.expr, text: roman ? s.roman || s.text : s.text });
+  const stView = (s) => ({ char: stCharObj, img: stSource === "drawn" ? null : s.img || stImg, expr: s.expr, english: s.english, roman: s.roman, text: roman ? s.roman || s.text : s.text, motion: tab === "animated" ? stMotion : null });
 
   async function post(url, body) {
     const r = await fetch(url, { method: "POST", headers, body: JSON.stringify(body) });
@@ -127,8 +138,11 @@ export default function DesignStudio({ cfg, chars, headers, handle, onManageChar
     try {
       const refs = refImg ? [await shrinkDataUrl(refImg, 500)] : [];
       const base = refImg ? `Use the subject from image 0 (keep its face, look and colours). ${subject}` : subject;
+      // the picture acts out the caption: action + feeling come from the text
+      let art = { action: "", mood: "" };
+      if (d.headline?.trim()) { try { art = await post("/api/text", { kind: "scene", caption: d.headline, sub: d.sub, subject }); } catch {} }
       for (let i = 0; i < 2; i++) {
-        const prompt = buildImagePrompt({ subject: base, style, scene: scene === "auto" ? pick(SCENES) : scene, layout: d.template });
+        const prompt = buildImagePrompt({ subject: base, action: art.action, mood: art.mood, style, scene: scene === "auto" ? pick(SCENES) : scene, layout: d.template });
         const j = await post("/api/image", { prompt, ...dims(), refs });
         setResults((r) => [j.image, ...r].slice(0, 8));
         if (i === 0) setPicked(j.image);
@@ -165,11 +179,30 @@ export default function DesignStudio({ cfg, chars, headers, handle, onManageChar
     setBusy("");
   }
 
+  // one AI picture per sticker, same character (reference), face matching each phrase
+  async function aiFaces() {
+    if (!stImg) return;
+    setBusy("faces"); setMsg("");
+    try {
+      const ref = stImg.toDataURL ? stImg.toDataURL("image/png") : null;
+      const refs = ref ? [await shrinkDataUrl(ref, 480)] : [];
+      const f = await post("/api/text", { kind: "faces", items: stickers.map((x) => x.english || x.roman || x.text) });
+      for (let i = 0; i < stickers.length; i++) {
+        const it = f.items?.[i] || {};
+        const prompt = buildImagePrompt({ subject: "the same character as in image 0, same colours and design", action: it.action, mood: it.mood || "happy", style: "3d", sticker: true });
+        const j = await post("/api/image", { prompt, width: 768, height: 768, refs });
+        const cut = cutOut(await loadImage(j.image));
+        setStickers((L) => L.map((x, k) => (k === i ? { ...x, img: cut, english: x.english || it.english } : x)));
+      }
+    } catch (e) { setMsg(e.message); }
+    setBusy("");
+  }
+
   async function writeStickers() {
     setBusy("stickers"); setMsg("");
     try {
       const j = await post("/api/text", { kind: "stickers", topic, language });
-      setStickers(j.items.slice(0, 12).map((x) => ({ text: x.text, roman: x.roman, expr: EXPRESSIONS[x.expr] ? x.expr : "happy" })));
+      setStickers(j.items.slice(0, 12).map((x) => ({ text: x.text, roman: x.roman, english: x.english, expr: EXPRESSIONS[x.expr] ? x.expr : "auto" })));
     } catch (e) { setMsg(e.message); }
     setBusy("");
   }
@@ -183,14 +216,25 @@ export default function DesignStudio({ cfg, chars, headers, handle, onManageChar
     setGifP(null);
   }
   async function exportSticker(s, i) { await loadFonts(); const b = await stickerWebp(stView(s)); download(b, `sticker-${i + 1}.${b.type === "image/webp" ? "webp" : "png"}`); }
+  async function exportAnimated(s, i, kind) {
+    setBusy(`anim${i}`); setMsg("");
+    try {
+      await loadFonts();
+      const b = kind === "gif" ? await animatedStickerGif(stView(s)) : await animatedStickerWebp(stView(s));
+      download(b, `animated-sticker-${i + 1}.${kind === "gif" ? "gif" : "webp"}`);
+    } catch (e) { setMsg(String(e.message || e)); }
+    setBusy("");
+  }
   async function exportPack() {
     setBusy("pack");
     await loadFonts();
     const files = [];
-    for (let i = 0; i < stickers.length; i++) files.push({ name: `sticker-${String(i + 1).padStart(2, "0")}.webp`, blob: await stickerWebp(stView(stickers[i])) });
+    try {
+      for (let i = 0; i < stickers.length; i++) setBusy(`pack ${i + 1}/${stickers.length}`), files.push({ name: `sticker-${String(i + 1).padStart(2, "0")}.webp`, blob: tab === "animated" ? await animatedStickerWebp(stView(stickers[i])) : await stickerWebp(stView(stickers[i])) });
+    } catch (e) { setMsg(String(e.message || e)); setBusy(""); return; }
     files.push({ name: "tray.png", blob: await trayPng(stView(stickers[0] || { expr: "happy" })) });
     files.push({ name: "HOW-TO-ADD.txt", text: "WhatsApp on phone: install a free sticker app such as 'Sticker Maker', create a pack, add these .webp files and tap 'Add to WhatsApp'.\nWhatsApp Web / Desktop: open a chat > emoji > Stickers > Create > upload an image.\nA WhatsApp pack needs at least 3 stickers.\n" });
-    download(await makeZip(files), `toon-stickers.zip`);
+    download(await makeZip(files), tab === "animated" ? "toon-animated-stickers.zip" : "toon-stickers.zip");
     setBusy("");
   }
 
@@ -311,7 +355,7 @@ export default function DesignStudio({ cfg, chars, headers, handle, onManageChar
         <div><h1>Design</h1><p>Make posts, thumbnails, GIFs and WhatsApp stickers from your own photo, an AI picture or your characters.</p></div>
       </div>
       <div className="wstabs">
-        {[["image", "Image post"], ["gif", "GIF"], ["stickers", "WhatsApp stickers"]].map(([k, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}
+        {[["image", "Image post"], ["gif", "GIF"], ["stickers", "WhatsApp stickers"], ["animated", "Animated stickers"]].map(([k, l]) => <button key={k} className={tab === k ? "on" : ""} onClick={() => setTab(k)}>{l}</button>)}
       </div>
       {msg && <div className="note err" style={{ marginBottom: 16 }}>{msg}</div>}
 
@@ -345,7 +389,7 @@ export default function DesignStudio({ cfg, chars, headers, handle, onManageChar
         </div>
       )}
 
-      {tab === "stickers" && (
+      {(tab === "stickers" || tab === "animated") && (
         <div className="dgrid">
           <aside className="dctl">
             <div className="fgroup">
@@ -368,8 +412,15 @@ export default function DesignStudio({ cfg, chars, headers, handle, onManageChar
                   <label className="btn block">Upload a photo<input type="file" accept="image/*" hidden onChange={(e) => onUpload(e, "sticker")} /></label>
                 )}
                 {stSource !== "drawn" && <p className="hint" style={{ margin: 0 }}>Plain backgrounds are removed automatically for a clean die-cut sticker.</p>}
+                {stSource !== "drawn" && aiOn && stImg && <button className="btn block" disabled={busy === "faces"} onClick={aiFaces}>{busy === "faces" ? <><span className="spin" /> Making each face…</> : "Match each sticker's face to its words"}</button>}
               </div>
             </div>
+            {tab === "animated" && (
+              <div className="fgroup">
+                <label className="f">Animation</label>
+                <div className="chips">{Object.entries(STICKER_MOTIONS).map(([k, l]) => <button key={k} className={`chip ${stMotion === k ? "on" : ""}`} onClick={() => setStMotion(k)}>{l}</button>)}</div>
+              </div>
+            )}
             <div className="fgroup">
               <label className="f">Sticker words</label>
               <input value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Theme, e.g. Eid, office, friends, chai" />
@@ -390,21 +441,26 @@ export default function DesignStudio({ cfg, chars, headers, handle, onManageChar
             <div className="sgrid">
               {stickers.map((s, i) => (
                 <div key={i} className="scard">
-                  <div className="checker"><StickerCanvas st={stView(s)} size={150} /></div>
+                  <div className="checker"><StickerCanvas st={stView(s)} size={150} animate={tab === "animated"} /></div>
                   <input value={roman ? s.roman || s.text : s.text} onChange={(e) => setStickers((L) => L.map((x, k) => (k === i ? (roman ? { ...x, roman: e.target.value } : { ...x, text: e.target.value }) : x)))} placeholder="Text (optional)" />
                   <div className="row">
-                    {stSource === "drawn" ? <select value={s.expr} onChange={(e) => setStickers((L) => L.map((x, k) => (k === i ? { ...x, expr: e.target.value } : x)))}>{Object.entries(EXPRESSIONS).map(([k, e]) => <option key={k} value={k}>{e.label}</option>)}</select> : <span style={{ flex: 1 }} />}
-                    <button className="btn sm" onClick={() => exportSticker(s, i)} title="Download">↓</button>
+                    {stSource === "drawn" && !s.img ? <select value={s.expr} onChange={(e) => setStickers((L) => L.map((x, k) => (k === i ? { ...x, expr: e.target.value } : x)))}>{Object.entries(EXPRESSIONS).map(([k, e]) => <option key={k} value={k}>{e.label}</option>)}</select> : <span style={{ flex: 1 }} />}
+                    {tab === "animated" ? (
+                      <>
+                        <button className="btn sm" disabled={busy === `anim${i}`} onClick={() => exportAnimated(s, i, "webp")} title="WhatsApp animated sticker">{busy === `anim${i}` ? "…" : "WebP"}</button>
+                        <button className="btn sm" onClick={() => exportAnimated(s, i, "gif")} title="GIF sticker">GIF</button>
+                      </>
+                    ) : <button className="btn sm" onClick={() => exportSticker(s, i)} title="Download">↓</button>}
                     <button className="btn sm ghost" onClick={() => setStickers((L) => L.filter((_, k) => k !== i))} title="Remove">✕</button>
                   </div>
                 </div>
               ))}
-              {stickers.length < 30 && <button className="scard addst" onClick={() => setStickers((L) => [...L, { text: "", roman: "", expr: "happy" }])}><b>+</b>Add sticker</button>}
+              {stickers.length < 30 && <button className="scard addst" onClick={() => setStickers((L) => [...L, { text: "", roman: "", expr: "auto" }])}><b>+</b>Add sticker</button>}
             </div>
             <div className="row center" style={{ marginTop: 20 }}>
-              <button className="btn primary" disabled={busy === "pack" || stickers.length < 3} onClick={exportPack}>{busy === "pack" ? "Packing…" : `Download sticker pack (${stickers.length})`}</button>
+              <button className="btn primary" disabled={busy.startsWith("pack") || stickers.length < 3} onClick={exportPack}>{busy.startsWith("pack") ? `Packing ${busy.slice(5)}…` : tab === "animated" ? `Download animated pack (${stickers.length})` : `Download sticker pack (${stickers.length})`}</button>
             </div>
-            <p className="hint center">512×512 transparent WebP under 100 KB each, as WhatsApp requires. A pack needs at least 3 stickers.</p>
+            <p className="hint center">{tab === "animated" ? "Animated WebP, 512×512, under 500 KB each, as WhatsApp requires. A pack must be all animated. GIF versions work on Telegram, Instagram and X." : "512×512 transparent WebP under 100 KB each, as WhatsApp requires. A pack needs at least 3 stickers."}</p>
           </section>
         </div>
       )}
