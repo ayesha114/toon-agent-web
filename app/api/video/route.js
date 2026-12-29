@@ -3,7 +3,7 @@ import { checkAuth, readJson } from "../../../lib/auth";
 const BASE = "https://generativelanguage.googleapis.com/v1beta";
 
 export async function POST(req) {
-  const denied = checkAuth(req, { bucket: "video", owner: true });
+  const denied = await checkAuth(req, { bucket: "video", owner: true });
   if (denied) return denied;
   if (!process.env.GEMINI_API_KEY)
     return Response.json({ error: "AI video is not switched on yet." }, { status: 400 });

@@ -7,7 +7,7 @@ export const maxDuration = 30;
 const ALLOWED = /^(ur-PK|en-IN|en-US|en-GB|pa-IN)-[A-Za-z]+Neural$/;
 
 export async function POST(req) {
-  const denied = checkAuth(req, { bucket: "tts" });
+  const denied = await checkAuth(req, { bucket: "tts" });
   if (denied) return denied;
   let body;
   try { body = await readJson(req, 4096); } catch { return Response.json({ error: "bad request" }, { status: 400 }); }
@@ -30,9 +30,10 @@ export async function POST(req) {
     });
     const buf = Buffer.concat(chunks);
     if (!buf.length) throw new Error("empty audio");
-    return new Response(buf, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "public, max-age=86400" } });
+    return new Response(buf, { headers: { "Content-Type": "audio/mpeg", "Cache-Control": "private, max-age=86400" } });
   } catch (e) {
-    return Response.json({ error: `Voice failed: ${e.message || e}` }, { status: 502 });
+    console.error("[tts]", String(e.message || e).slice(0, 200));
+    return Response.json({ error: "Voice is busy, please try again." }, { status: 502 });
   } finally {
     try { tts.close(); } catch {}
   }

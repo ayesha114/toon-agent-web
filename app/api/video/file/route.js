@@ -4,7 +4,7 @@ export const maxDuration = 60;
 
 export async function GET(req) {
   // <video> tags send the session cookie, so no password in the URL
-  const denied = checkAuth(req, { bucket: "file", owner: true });
+  const denied = await checkAuth(req, { bucket: "file", owner: true });
   if (denied) return denied;
   const uri = new URL(req.url).searchParams.get("uri") || "";
   let u;

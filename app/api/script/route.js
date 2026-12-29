@@ -40,7 +40,7 @@ function castDemo(s, cast) {
 }
 
 export async function POST(req) {
-  const denied = checkAuth(req, { bucket: "script" });
+  const denied = await checkAuth(req, { bucket: "script" });
   if (denied) return denied;
   let body;
   try { body = await readJson(req, 32 * 1024); } catch { return Response.json({ error: "bad request" }, { status: 400 }); }

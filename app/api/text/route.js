@@ -36,7 +36,7 @@ Return JSON only: {"ideas":[{"topic":"...","mode":"funny|informative|emotional"}
 }
 
 export async function POST(req) {
-  const denied = checkAuth(req, { bucket: "text" });
+  const denied = await checkAuth(req, { bucket: "text" });
   if (denied) return denied;
   let b = {};
   try { b = await readJson(req, 16 * 1024); } catch { return Response.json({ error: "bad request" }, { status: 400 }); }

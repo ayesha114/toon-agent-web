@@ -792,7 +792,19 @@ export default function Home() {
                   </ul>
                   </div>
                   </details>
-                  {cfg?.passwordRequired && <button className="btn" style={{ marginTop: 12 }} onClick={logout}>Sign out</button>}
+                  {cfg?.security && (
+                    <ul style={{ margin: "12px 0 0", paddingLeft: 18, lineHeight: 1.8, color: "var(--muted)" }}>
+                      <li><b>Password strength:</b> {cfg.security.weakPassword ? <span style={{ color: "var(--warn)" }}>weak. Use 12+ characters, e.g. four random words.</span> : "good"}</li>
+                      <li><b>Shared protection store:</b> {cfg.security.sharedStore ? "connected (limits and lockouts work across all servers)" : <>not connected. Optional: add a free Upstash Redis store in Vercel (Storage → Upstash) for stronger brute-force protection.</>}</li>
+                      <li><b>Session secret:</b> {cfg.security.sessionSecret ? "set" : <>optional. Add <code>SESSION_SECRET</code> (long random text) in Vercel.</>}</li>
+                    </ul>
+                  )}
+                  {cfg?.passwordRequired && (
+                    <div className="row" style={{ marginTop: 12 }}>
+                      <button className="btn" onClick={logout}>Sign out</button>
+                      <button className="btn" onClick={async () => { if (!window.confirm("Sign out on every phone and computer?")) return; await fetch("/api/logout?all=1", { method: "POST" }).catch(() => {}); setCfg((c) => ({ ...c, authed: false })); }}>Sign out all devices</button>
+                    </div>
+                  )}
                 </div>
               </div>
             </>

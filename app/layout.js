@@ -1,13 +1,15 @@
 import "./globals.css";
+import { headers } from "next/headers";
 
 export const metadata = {
   title: "Toon Agent Studio",
   description: "AI agent for funny, informative and emotional short videos in Urdu, English and Punjabi.",
 };
 
-export default function RootLayout({ children }) {
+export default async function RootLayout({ children }) {
+  await headers(); // render per request so every page gets its own CSP nonce
   return (
-    <html lang="en" className="dark">
+    <html lang="en">
       <head>
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="" />

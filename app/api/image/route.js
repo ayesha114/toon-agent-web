@@ -39,7 +39,7 @@ function explain(e) {
 }
 
 export async function POST(req) {
-  const denied = checkAuth(req, { bucket: "image", owner: true });
+  const denied = await checkAuth(req, { bucket: "image", owner: true });
   if (denied) return denied;
   if (!process.env.CF_ACCOUNT_ID || !process.env.CF_API_TOKEN) return Response.json({ error: "AI pictures are not switched on yet." }, { status: 503 });
   let b = {};
