@@ -64,7 +64,7 @@ export function Portrait({ c, size = 140, talking = false }) {
     const draw = () => {
       const t = (performance.now() - t0) / 1000;
       ctx.clearRect(0, 0, 300, 300);
-      const g = ctx.createLinearGradient(0, 0, 0, 300); g.addColorStop(0, "#26262b"); g.addColorStop(1, "#18181b");
+      const g = ctx.createLinearGradient(0, 0, 0, 300); g.addColorStop(0, "#efeaff"); g.addColorStop(1, "#ffe6ee");
       ctx.fillStyle = g; ctx.fillRect(0, 0, 300, 300);
       drawActor(ctx, toActor(c), 150, 300, 330, { mouth: talking ? 0.4 + 0.4 * Math.sin(t * 14) : 0, talking, t });
       if (talking) raf = requestAnimationFrame(draw);

@@ -8,6 +8,7 @@ import { STYLES, MOOD_WORDS } from "../lib/imageprompt";
 import { moodFromText } from "../lib/mood";
 import { loadImage, shrinkDataUrl } from "../lib/design";
 import Publish from "./Publish";
+import Landing from "./Landing";
 import DesignStudio from "./DesignStudio";
 import Autopilot from "./Autopilot";
 import CharacterStudio, { STARTER_CHARACTERS, describe, Portrait } from "./CharacterStudio";
@@ -425,20 +426,8 @@ export default function Home() {
     download(new Blob([txt], { type: "text/plain" }), `${slug()}.txt`);
   }
 
-  if (locked) {
-    return (
-      <div className="lockwrap">
-        <form className="lockcard" onSubmit={(e) => { e.preventDefault(); login(); }}>
-          <div className="logo" style={{ marginBottom: 20 }}><span className="mark" />Toon Agent</div>
-          <h2>Sign in</h2>
-          <p>Enter the access password to open the studio.</p>
-          <input type="password" autoComplete="current-password" autoFocus value={passInput} onChange={(e) => setPassInput(e.target.value)} placeholder="Password" />
-          {loginErr && <div className="note err">{loginErr}</div>}
-          <button className="btn primary block" disabled={loggingIn || !passInput}>{loggingIn ? "Signing in…" : "Continue"}</button>
-        </form>
-      </div>
-    );
-  }
+  if (!cfg) return <div className="splash"><span className="mark" /></div>;
+  if (locked) return <Landing passInput={passInput} setPassInput={setPassInput} login={login} loginErr={loginErr} loggingIn={loggingIn} />;
 
   const NAV = [["create", "Video"], ["design", "Design"], ["autopilot", "Autopilot"], ["characters", "Characters"], ["publish", "Publish"], ["library", "Library"], ["settings", "Settings"]];
   const scriptOk = cfg?.script && cfg.script !== "demo";
@@ -468,7 +457,7 @@ export default function Home() {
             ))}
           </nav>
           <div className="tright">
-            <span className="pillx"><span className="dot ok" />Free demo</span>
+            {cfg?.passwordRequired && <span className="pillx"><span className="dot ok" />Signed in</span>}
             <button className="btn primary sm" onClick={() => { stopPlay(); setScript(null); setPage("create"); }}>New video</button>
           </div>
         </div>
@@ -548,7 +537,7 @@ export default function Home() {
                   <p>{script.hook}</p>
                   <div className="rtags" style={{ marginTop: 8 }}>
                     <span className="tag">{mode}</span><span className="tag">{language}</span><span className="tag">{aspect}</span><span className="tag">{script.scenes.length} scenes</span>
-                    {source === "demo" && <span className="tag">example story</span>}
+                    {source === "demo" && <span className="tag">sample story</span>}
                   </div>
                 </div>
                 <div className="row">
@@ -612,12 +601,12 @@ export default function Home() {
                             {cfg?.images && <button className={style === "picture" ? "on" : ""} onClick={() => { stopPlay(); setStyle("picture"); }}>AI pictures + voice</button>}
                             <button className={style === "captions" ? "on" : ""} onClick={() => { stopPlay(); setStyle("captions"); }}>Text story</button>
                           </div>
-                          <p style={{ margin: "0 0 6px", fontWeight: 600 }}>Demo preview · {Math.round(plan.duration)}s</p>
+                          <p style={{ margin: "0 0 6px", fontWeight: 600 }}>Preview · {Math.round(plan.duration)}s</p>
                           <p style={{ margin: "0 0 14px", color: "var(--muted)", lineHeight: 1.6 }}>
                             {style === "picture"
                               ? "Every scene gets its own AI picture with the same characters, a slow cinematic camera move, free AI voices and subtitles."
                               : style === "cartoon"
-                              ? "2D cartoon characters act out the full story with free AI voices, lip movement, narration and subtitles. This is a demo render, not AI-generated video."
+                              ? "2D cartoon characters act out the full story with free AI voices, lip movement, narration and subtitles."
                               : "Animated text story with subtitles and no characters or voice."}
                           </p>
                           <div className="row" style={{ margin: "0 0 14px", alignItems: "center", gap: 10 }}>
@@ -723,7 +712,7 @@ export default function Home() {
 
           {page === "library" && (
             <>
-              <div className="head"><div><h1>Library</h1><p>Your projects are saved in this browser. Sample projects are for client demos.</p></div></div>
+              <div className="head"><div><h1>Library</h1><p>Your projects are saved in this browser. Sample projects show what the agent can make.</p></div></div>
               <h3 className="sec">Sample projects</h3>
               <div className="lib">
                 {SAMPLE_PROJECTS.map((it) => (
